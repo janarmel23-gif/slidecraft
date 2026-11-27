@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react';
+import { getCurrentSlide, useEditor } from '../store/editorStore';
+import { db } from '../storage/db';
+import { startAutosave } from '../storage/autosave';
+import { migrate } from '../model/migrations';
+import { navigate } from '../app/router';
+import { useShortcuts } from '../keyboard/useShortcuts';
+import { TopBar } from './TopBar';
+import { LeftPanel } from './panels/LeftPanel';
+import { ContextToolbar } from './toolbar/ContextToolbar';
+import { SlideCanvas } from './canvas/SlideCanvas';
+import { SlideSorter, SlideStrip } from './slides/SlideStrip';
+import { BottomBar } from './BottomBar';
+import { ContextMenuHost } from '../ui/ContextMenu';
+
+export function Editor({ deckId }: { deckId: string }) {
+  const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
+  const view = useEditor((s) => s.view);
+  const hasDeck = useEditor((s) => s.deck !== null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  useShortcuts();
+
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let alive = true;
+    db.decks.get(deckId).then((raw) => {
+      if (!alive) return;
+      if (!raw) return setState('missing');
+      useEditor.getState().load(migrate(raw));
+      stop = startAutosave();
+      setState('ready');
+    });
+    return () => {
+      alive = false;
+      stop?.();
+      useEditor.getState().close();
+    };
+  }, [deckId]);
+
+  if (state === 'loading' || (state === 'ready' && !hasDeck)) return <div className="center-msg">Opening presentation…</div>;
+  if (state === 'missing')
+    return (
+      <div className="center-msg">
+        <p>This presentation isn't in this browser.</p>
+        <button className="btn primary" onClick={() => navigate({ name: 'home' })}>Go to your presentations</button>
+      </div>
+    );
+
+  return (
+    <div className="editor">
+      <TopBar />
+      <div className="editor-main">
+        <LeftPanel />
+        <main className="workspace">
+          {view === 'normal' ? (
+            <>
+              <ContextToolbar />
+              <SlideCanvas />
+              {notesOpen && <NotesPane />}
+              <SlideStrip />
+            </>
+          ) : (
+            <SlideSorter />
+          )}
+        </main>
+      </div>
+      <BottomBar notesOpen={notesOpen} onToggleNotes={() => setNotesOpen((o) => !o)} />
+      <ContextMenuHost />
+    </div>
+  );
+}
+
+function NotesPane() {
+  const slide = useEditor(getCurrentSlide);
+  if (!slide) return null;
+  return (
+    <div className="notes-pane">
+      <textarea
+        key={slide.id}
+        aria-label="Speaker notes"
+        placeholder="Click to add speaker notes"
+        value={slide.notes}
+        onChange={(e) => {
+          const notes = e.target.value;
+          useEditor.getState().update(
+            (d) => {
+              const s = d.slides.find((x) => x.id === slide.id);
+              if (s) s.notes = notes;
+            },
+            { key: `notes-${slide.id}` },
+          );
+        }}
+      />
+    </div>
+  );
+}

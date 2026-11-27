@@ -1,0 +1,25 @@
+# Dependencies and builds
+node_modules/
+dist/
+coverage/
+
+# Secrets: never commit API keys. Keys are entered at runtime in Settings.
+.env
+.env.*
+!.env.example
+*.local
+
+# Test output
+test-results/
+playwright-report/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
+
+# Claude Code local settings
+.claude/settings.local.json
