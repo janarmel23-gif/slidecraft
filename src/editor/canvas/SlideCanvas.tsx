@@ -9,6 +9,38 @@ import { textStyle } from '../../model/factories';
 import type { SlideElement } from '../../model/types';
 import { openContextMenu } from '../../ui/ContextMenu';
 import { addImageFiles } from '../imageImport';
+import { clickNumbers } from '../../animation/schedule';
+import type { Slide } from '../../model/types';
+
+/** PowerPoint-style order badges on animated elements (shown while the Animate panel is open). */
+function AnimBadges({ slide, scale }: { slide: Slide; scale: number }) {
+  const numbers = clickNumbers(slide.timeline);
+  const byElement = new Map<string, { n: number; type: string }[]>();
+  for (const s of slide.timeline) {
+    const list = byElement.get(s.elementId) ?? [];
+    list.push({ n: numbers.get(s.id) ?? 0, type: s.type });
+    byElement.set(s.elementId, list);
+  }
+  return (
+    <>
+      {slide.elements.map((el) => {
+        const list = byElement.get(el.id);
+        if (!list) return null;
+        return (
+          <div
+            key={el.id}
+            className="anim-badges"
+            style={{ left: el.x, top: el.y, transform: `scale(${1 / scale}) translateX(-100%)` }}
+          >
+            {list.map((b, i) => (
+              <span key={i} className={`anim-badge fx-${b.type}`}>{b.n}</span>
+            ))}
+          </div>
+        );
+      })}
+    </>
+  );
+}
 
 interface Geometry {
   id: string;
@@ -45,6 +77,7 @@ export function SlideCanvas() {
   const editingId = useEditor((s) => s.editingId);
   const zoom = useEditor((s) => s.zoom);
   const fit = useEditor((s) => s.fit);
+  const showAnimBadges = useEditor((s) => s.panel === 'animate');
 
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const slideRef = useRef<HTMLDivElement>(null);
@@ -213,6 +246,7 @@ export function SlideCanvas() {
                 onDoubleClick={() => startEditing(el)}
               />
             ))}
+            {showAnimBadges && <AnimBadges slide={slide} scale={scale} />}
             <Moveable
               ref={moveableRef}
               target={targets}

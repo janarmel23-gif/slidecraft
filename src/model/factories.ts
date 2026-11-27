@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid';
 import { current, isDraft } from 'immer';
 import {
   SCHEMA_VERSION,
+  type AnimationStep,
   type ImageElement,
   type Layout,
   type LineElement,
@@ -132,7 +133,6 @@ export function cloneElement<T extends SlideElement>(el: T, offset = 0): T {
   const copy = plainClone(el);
   const reid = (e: SlideElement) => {
     e.id = uid();
-    e.animations = e.animations?.map((a) => ({ ...a, id: uid() }));
     if (e.type === 'group') e.children.forEach(reid);
   };
   reid(copy);
@@ -157,18 +157,37 @@ export function createSlide(deck: Pick<Presentation, 'layouts'>, layoutId = DEFA
     id: uid(),
     layoutId: layout?.id ?? layoutId,
     elements: layout ? layout.placeholders.map((p) => cloneElement(p)) : [],
+    timeline: [],
     notes: '',
     transition: { kind: 'none', durationMs: 500 },
     advance: { onClick: true },
   };
 }
 
+/**
+ * Copy elements with fresh ids, plus the timeline steps that animate them (re-pointed at the
+ * copies). Used for duplicating slides and for copy/paste/duplicate of elements.
+ */
+export function cloneWithSteps(
+  elements: readonly SlideElement[],
+  steps: readonly AnimationStep[],
+  offset = 0,
+): { elements: SlideElement[]; steps: AnimationStep[] } {
+  const idMap = new Map<string, string>();
+  const copies = elements.map((e) => {
+    const c = cloneElement(e, offset);
+    idMap.set(e.id, c.id);
+    return c;
+  });
+  const copiedSteps = steps
+    .filter((s) => idMap.has(s.elementId))
+    .map((s) => ({ ...plainClone(s), id: uid(), elementId: idMap.get(s.elementId)! }));
+  return { elements: copies, steps: copiedSteps };
+}
+
 export function duplicateSlide(slide: Slide): Slide {
-  return {
-    ...plainClone(slide),
-    id: uid(),
-    elements: slide.elements.map((e) => cloneElement(e)),
-  };
+  const { elements, steps } = cloneWithSteps(slide.elements, slide.timeline ?? []);
+  return { ...plainClone(slide), id: uid(), elements, timeline: steps };
 }
 
 export function createPresentation(

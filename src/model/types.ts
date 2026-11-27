@@ -3,7 +3,7 @@
  * Coordinates are in slide pixels (a 16:9 deck is 1920×1080). The canvas scales them for display.
  * Bump SCHEMA_VERSION and add a migration in migrations.ts whenever the saved shape changes.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export type Id = string;
 
@@ -40,16 +40,25 @@ export interface Effects {
 
 // ---------- Animations ----------
 export type AnimationType = 'entrance' | 'emphasis' | 'exit' | 'motionPath';
+/**
+ * PowerPoint start options. A step that starts "with/after previous" at the top of the
+ * timeline plays automatically when the slide appears (Canva-style).
+ */
 export type AnimationTrigger = 'onClick' | 'withPrev' | 'afterPrev';
-export interface Animation {
+export type Direction = 'left' | 'right' | 'up' | 'down';
+
+/** One row of a slide's Animation Pane. */
+export interface AnimationStep {
   id: Id;
+  elementId: Id;
   type: AnimationType;
-  effect: string; // e.g. 'fade', 'fly', 'zoom', 'pulse', 'spin'
+  effect: string; // id from src/animation/effects.ts, e.g. 'rise', 'pulse', 'wipeOut', 'arc'
   trigger: AnimationTrigger;
   delayMs: number;
   durationMs: number;
-  direction?: 'left' | 'right' | 'up' | 'down';
-  path?: string; // SVG path for motionPath
+  direction?: Direction;
+  /** Motion paths only: how far the element travels, in slide pixels. */
+  distance?: number;
 }
 
 export type Link =
@@ -74,7 +83,6 @@ export interface ElementBase {
   placeholder?: PlaceholderRole;
   link?: Link;
   effects?: Effects;
-  animations?: Animation[];
 }
 
 export interface TextStyle {
@@ -225,17 +233,22 @@ export type ElementType = SlideElement['type'];
 export type TransitionKind =
   | 'none'
   | 'fade'
+  | 'dissolve'
   | 'push'
   | 'wipe'
   | 'split'
+  | 'circle'
   | 'zoom'
   | 'cover'
+  | 'uncover'
+  | 'flip'
+  | 'cube'
   | 'morph';
 
 export interface Transition {
   kind: TransitionKind;
   durationMs: number;
-  direction?: 'left' | 'right' | 'up' | 'down';
+  direction?: Direction;
 }
 
 export interface Slide {
@@ -244,6 +257,8 @@ export interface Slide {
   sectionId?: Id;
   background?: Background; // overrides layout/master background
   elements: SlideElement[];
+  /** Ordered animation steps (the Animation Pane). */
+  timeline: AnimationStep[];
   notes: string;
   transition: Transition;
   advance: { onClick: boolean; afterMs?: number };

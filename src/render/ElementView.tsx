@@ -55,8 +55,11 @@ export const ElementView = memo(function ElementView({
       style={outer}
       onDoubleClick={onDoubleClick}
     >
-      <div className="sc-el-inner" style={effectsCss(el.effects)}>
-        <Content el={el} showPrompts={showPrompts} editingSlot={editingSlot} />
+      {/* Animation layer: animations play here so the outer node keeps its position. */}
+      <div className="sc-anim">
+        <div className="sc-el-inner" style={effectsCss(el.effects)}>
+          <Content el={el} showPrompts={showPrompts} editingSlot={editingSlot} />
+        </div>
       </div>
     </div>
   );

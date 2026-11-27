@@ -7,6 +7,7 @@ export function LayoutThumb({ deck, layout, width }: { deck: Presentation; layou
     id: `preview-${layout.id}`,
     layoutId: layout.id,
     elements: layout.placeholders as SlideElement[],
+    timeline: [],
     notes: '',
     transition: { kind: 'none', durationMs: 0 },
     advance: { onClick: true },

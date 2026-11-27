@@ -7,6 +7,9 @@ import { SlideThumb } from '../render/SlideView';
 import { navigate } from './router';
 import { importProjectFile } from '../io/projectFile';
 import { Icon } from '../ui/Icon';
+import { TemplateGallery } from '../templates/ui/TemplateGallery';
+import { GenerateDialog, TemplatePreview } from '../templates/ui/TemplateDialogs';
+import type { TemplateEntry } from '../templates/gallery';
 
 type SizeKey = keyof typeof SLIDE_SIZES;
 
@@ -14,6 +17,8 @@ export function Dashboard() {
   const [decks, setDecks] = useState<Presentation[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [previewing, setPreviewing] = useState<TemplateEntry | null>(null);
+  const [generating, setGenerating] = useState(false);
 
   const refresh = async () => {
     const all = await db.decks.orderBy('updatedAt').reverse().toArray();
@@ -94,7 +99,7 @@ export function Dashboard() {
 
       <section className="dash-hero">
         <h1>What will you present today?</h1>
-        <p>Pick a size to start. Everything saves automatically in this browser.</p>
+        <p>Start blank, pick a template, or generate a full deck in seconds. Everything saves in this browser.</p>
         <div className="size-cards">
           {(Object.keys(SLIDE_SIZES) as SizeKey[]).map((key) => {
             const s = SLIDE_SIZES[key];
@@ -107,8 +112,18 @@ export function Dashboard() {
             );
           })}
         </div>
+        <button className="btn generate-cta" onClick={() => setGenerating(true)}>
+          <Icon name="wand" /> Generate a presentation
+        </button>
         {error && <p className="error">{error}</p>}
       </section>
+
+      <section className="dash-list">
+        <h2>Templates</h2>
+        <TemplateGallery onPick={setPreviewing} />
+      </section>
+      {previewing && <TemplatePreview entry={previewing} onClose={() => setPreviewing(null)} />}
+      {generating && <GenerateDialog onClose={() => setGenerating(false)} />}
 
       <section className="dash-list">
         <h2>Your presentations</h2>

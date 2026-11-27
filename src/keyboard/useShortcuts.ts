@@ -19,7 +19,13 @@ export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = useEditor.getState();
-      if (!st.deck) return;
+      if (!st.deck || st.presenting) return; // the slide show handles its own keys
+      if (e.key === 'F5') {
+        // F5: slide show from the beginning · Shift+F5: from the current slide
+        e.preventDefault();
+        st.present(e.shiftKey);
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 

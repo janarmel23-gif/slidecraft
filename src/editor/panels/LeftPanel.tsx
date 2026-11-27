@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getCurrentSlide, useEditor } from '../../store/editorStore';
+import { getCurrentSlide, useEditor, type PanelTab } from '../../store/editorStore';
+import { AnimatePanel } from './AnimatePanel';
+import { TemplateSlides } from './TemplateSlides';
 import { createLine, createShape, createText, shapeLabel } from '../../model/factories';
 import { SHAPE_KINDS, SHAPE_PATHS } from '../../model/shapes';
 import type { Background, ShapeKind } from '../../model/types';
@@ -9,16 +11,17 @@ import { addImageFiles, addImageFromAsset } from '../imageImport';
 import { Icon, type IconName } from '../../ui/Icon';
 import { LayoutThumb } from './LayoutThumb';
 
-type Tab = 'design' | 'elements' | 'text' | 'uploads';
-const TABS: { id: Tab; label: string; icon: IconName }[] = [
+const TABS: { id: PanelTab; label: string; icon: IconName }[] = [
   { id: 'design', label: 'Design', icon: 'layout' },
   { id: 'elements', label: 'Elements', icon: 'shapes' },
   { id: 'text', label: 'Text', icon: 'text' },
   { id: 'uploads', label: 'Uploads', icon: 'upload' },
+  { id: 'animate', label: 'Animate', icon: 'sparkle' },
 ];
 
 export function LeftPanel() {
-  const [tab, setTab] = useState<Tab | null>('elements');
+  const tab = useEditor((s) => s.panel);
+  const setTab = useEditor((s) => s.setPanel);
   return (
     <div className="left">
       <nav className="rail" aria-label="Editor panels">
@@ -47,6 +50,7 @@ export function LeftPanel() {
             {tab === 'elements' && <ElementsTab />}
             {tab === 'text' && <TextTab />}
             {tab === 'uploads' && <UploadsTab />}
+            {tab === 'animate' && <AnimatePanel />}
           </div>
         </aside>
       )}
@@ -75,6 +79,7 @@ function DesignTab() {
 
   return (
     <>
+      <TemplateSlides />
       <h3>Layouts</h3>
       <div className="layout-grid">
         {deck.layouts.map((l) => (
@@ -123,7 +128,7 @@ function DesignTab() {
         <button className="btn small" onClick={() => setBg(slide.background, true)}>Apply to all slides</button>
         <button className="btn small ghost" onClick={() => setBg(undefined)}>Reset</button>
       </div>
-      <p className="muted small">Themes, brand kits, templates and the slide master are coming in phase 3.</p>
+      <p className="muted small">Themes, brand kits and the slide master are coming in phase 3.</p>
     </>
   );
 }

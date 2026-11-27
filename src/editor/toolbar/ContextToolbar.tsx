@@ -216,6 +216,8 @@ function CommonControls({ selected }: { selected: SlideElement[] }) {
   const opacity = Math.round((selected[0]?.opacity ?? 1) * 100);
   return (
     <>
+      <AnimateButton />
+      <Sep />
       <label className="tb-opacity" title="Transparency">
         <span>Opacity</span>
         <input type="range" min={0} max={100} value={opacity} onChange={(e) => st.updateElements(ids, { opacity: Number(e.target.value) / 100 }, 'opacity')} />
@@ -228,6 +230,19 @@ function CommonControls({ selected }: { selected: SlideElement[] }) {
       <Btn icon="copy" title="Duplicate (Ctrl+D)" onClick={st.duplicateSelected} />
       <Btn icon="trash" title="Delete (Del)" onClick={st.deleteSelected} />
     </>
+  );
+}
+
+function AnimateButton({ label = 'Animate' }: { label?: string }) {
+  const open = useEditor((s) => s.panel === 'animate');
+  return (
+    <button
+      className={`tb-text-btn ${open ? 'active' : ''}`}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => useEditor.getState().setPanel(open ? null : 'animate')}
+    >
+      <Icon name="sparkle" size={16} /> {label}
+    </button>
   );
 }
 
@@ -262,6 +277,8 @@ function SlideToolbar() {
       </label>
       <Sep />
       <Btn icon={slide.hidden ? 'eyeOff' : 'eye'} title={slide.hidden ? 'Unhide slide' : 'Hide slide in slide show'} active={slide.hidden} onClick={() => st.toggleSlideHidden(slide.id)} />
+      <Sep />
+      <AnimateButton label="Animate & transitions" />
       <div className="tb-spacer" />
       <span className="muted small">Select an element to format it · double-click text to edit</span>
     </div>

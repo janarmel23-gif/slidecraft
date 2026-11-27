@@ -3,14 +3,16 @@ import { produceWithPatches, type Draft } from 'immer';
 import { History } from './history';
 import {
   cloneElement,
+  cloneWithSteps,
   createSlide,
   duplicateSlide,
   uid,
 } from '../model/factories';
-import type { Presentation, Slide, SlideElement } from '../model/types';
+import type { AnimationStep, Presentation, Slide, SlideElement } from '../model/types';
 import { DEFAULT_LAYOUT_ID, TITLE_LAYOUT_ID } from '../model/layouts';
 
 export type ViewMode = 'normal' | 'sorter';
+export type PanelTab = 'design' | 'elements' | 'text' | 'uploads' | 'animate';
 
 export interface EditorState {
   deck: Presentation | null;
@@ -20,6 +22,10 @@ export interface EditorState {
   zoom: number;
   fit: boolean;
   view: ViewMode;
+  /** Open left-panel tab (null = collapsed). */
+  panel: PanelTab | null;
+  /** Slide show in progress, starting at this slide index. */
+  presenting: { from: number } | null;
   canUndo: boolean;
   canRedo: boolean;
 
@@ -33,6 +39,10 @@ export interface EditorState {
 
   setZoom(zoom: number, fit?: boolean): void;
   setView(view: ViewMode): void;
+  setPanel(panel: PanelTab | null): void;
+  /** Start the slide show from the first slide, or from the current one. */
+  present(fromCurrent?: boolean): void;
+  stopPresenting(): void;
 
   // Slides
   setCurrentSlide(id: string): void;
@@ -67,6 +77,17 @@ export interface EditorState {
 
 const history = new History();
 let clipboard: SlideElement[] = [];
+let clipboardSteps: AnimationStep[] = [];
+
+/** Drop animation steps whose element no longer exists (deleted, cut, layout change…). */
+function pruneTimelines(d: Draft<Presentation>) {
+  for (const slide of d.slides) {
+    const ids = new Set(slide.elements.map((e) => e.id));
+    if (slide.timeline.some((s) => !ids.has(s.elementId))) {
+      slide.timeline = slide.timeline.filter((s) => ids.has(s.elementId));
+    }
+  }
+}
 let pasteCount = 0;
 
 export function getCurrentSlide(s: Pick<EditorState, 'deck' | 'currentSlideId'>): Slide | undefined {
@@ -104,6 +125,8 @@ export const useEditor = create<EditorState>((set, get) => {
     zoom: 0.5,
     fit: true,
     view: 'normal',
+    panel: 'elements',
+    presenting: null,
     canUndo: false,
     canRedo: false,
 
@@ -128,7 +151,10 @@ export const useEditor = create<EditorState>((set, get) => {
     update(recipe, opts) {
       const deck = get().deck;
       if (!deck) return;
-      const [next, patches, inverse] = produceWithPatches(deck, recipe);
+      const [next, patches, inverse] = produceWithPatches(deck, (d) => {
+        recipe(d);
+        pruneTimelines(d);
+      });
       if (patches.length === 0) return;
       history.record({ patches, inverse, key: opts?.key, at: Date.now() });
       reconcile(next);
@@ -158,6 +184,20 @@ export const useEditor = create<EditorState>((set, get) => {
     },
     setView(view) {
       set({ view });
+    },
+    setPanel(panel) {
+      set({ panel });
+    },
+    present(fromCurrent = false) {
+      const { deck, currentSlideId } = get();
+      if (!deck) return;
+      const from = fromCurrent
+        ? Math.max(0, deck.slides.findIndex((s) => s.id === currentSlideId))
+        : 0;
+      set({ presenting: { from }, editingId: null });
+    },
+    stopPresenting() {
+      set({ presenting: null });
     },
 
     // ---------- Slides ----------
@@ -327,11 +367,16 @@ export const useEditor = create<EditorState>((set, get) => {
       const s = get();
       const slide = getCurrentSlide(s);
       if (!slide || !s.selectedIds.length) return;
-      const copies = slide.elements
-        .filter((e) => s.selectedIds.includes(e.id))
-        .map((e) => ({ ...cloneElement(e, 40), locked: false }));
+      const { elements: copies, steps } = cloneWithSteps(
+        slide.elements.filter((e) => s.selectedIds.includes(e.id)),
+        slide.timeline,
+        40,
+      );
+      copies.forEach((c) => (c.locked = false));
       get().update((d) => {
-        slideDraft(d, s.currentSlideId)?.elements.push(...(copies as Draft<SlideElement>[]));
+        const target = slideDraft(d, s.currentSlideId);
+        target?.elements.push(...(copies as Draft<SlideElement>[]));
+        target?.timeline.push(...steps);
       });
       set({ selectedIds: copies.map((c) => c.id) });
     },
@@ -375,6 +420,7 @@ export const useEditor = create<EditorState>((set, get) => {
       const slide = getCurrentSlide(s);
       if (!slide) return;
       clipboard = structuredClone(slide.elements.filter((e) => s.selectedIds.includes(e.id)));
+      clipboardSteps = structuredClone(slide.timeline.filter((st) => s.selectedIds.includes(st.elementId)));
       pasteCount = 0;
     },
     cut() {
@@ -384,10 +430,13 @@ export const useEditor = create<EditorState>((set, get) => {
     paste() {
       if (!clipboard.length) return;
       pasteCount += 1;
-      const copies = clipboard.map((e) => ({ ...cloneElement(e, 30 * pasteCount), locked: false }));
+      const { elements: copies, steps } = cloneWithSteps(clipboard, clipboardSteps, 30 * pasteCount);
+      copies.forEach((c) => (c.locked = false));
       const { currentSlideId } = get();
       get().update((d) => {
-        slideDraft(d, currentSlideId)?.elements.push(...(copies as Draft<SlideElement>[]));
+        const target = slideDraft(d, currentSlideId);
+        target?.elements.push(...(copies as Draft<SlideElement>[]));
+        target?.timeline.push(...steps);
       });
       set({ selectedIds: copies.map((c) => c.id), editingId: null });
     },

@@ -19,6 +19,9 @@ export function BottomBar({ notesOpen, onToggleNotes }: { notesOpen: boolean; on
         Slide {index + 1} of {count}
       </span>
       <div className="tb-spacer" />
+      <button className="bb-icon wide" title="Slide show from current slide (Shift+F5)" onClick={() => useEditor.getState().present(true)}>
+        <Icon name="present" size={16} />
+      </button>
       <div className="view-switch" role="group" aria-label="View">
         <button className={view === 'normal' ? 'active' : ''} title="Normal view" onClick={() => setView('normal')}>
           <Icon name="layout" size={16} />

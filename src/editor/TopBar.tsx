@@ -60,6 +60,9 @@ export function TopBar() {
         }}
       />
       <div className="tb-spacer" />
+      <button className="btn present" title="Slide show from the beginning (F5)" onClick={() => useEditor.getState().present(false)}>
+        <Icon name="play" size={14} /> Present
+      </button>
       <button className="btn light" title="Download a .slidecraft.json project file you can reopen later" onClick={() => void download()}>
         <Icon name="download" /> Save to file
       </button>

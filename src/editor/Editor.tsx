@@ -12,11 +12,13 @@ import { SlideCanvas } from './canvas/SlideCanvas';
 import { SlideSorter, SlideStrip } from './slides/SlideStrip';
 import { BottomBar } from './BottomBar';
 import { ContextMenuHost } from '../ui/ContextMenu';
+import { SlideShow } from '../present/SlideShow';
 
 export function Editor({ deckId }: { deckId: string }) {
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
   const view = useEditor((s) => s.view);
   const hasDeck = useEditor((s) => s.deck !== null);
+  const presenting = useEditor((s) => s.presenting);
   const [notesOpen, setNotesOpen] = useState(false);
   useShortcuts();
 
@@ -66,6 +68,7 @@ export function Editor({ deckId }: { deckId: string }) {
       </div>
       <BottomBar notesOpen={notesOpen} onToggleNotes={() => setNotesOpen((o) => !o)} />
       <ContextMenuHost />
+      {presenting && <SlideShow key={presenting.from} />}
     </div>
   );
 }
