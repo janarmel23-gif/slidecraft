@@ -137,7 +137,8 @@ export function htmlToRuns(html: string, paragraphOpts: Partial<PptxGenJS.TextPr
       return;
     }
     const runs: TextRun[] = [];
-    node.childNodes.forEach((c) => inline(c, {}, runs));
+    // A translation line on a bilingual slide is written in italics.
+    node.childNodes.forEach((c) => inline(c, node.hasAttribute('data-tr') ? { italic: true } : {}, runs));
     paragraphs.push({ runs, bullet, level });
   };
 

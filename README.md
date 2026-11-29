@@ -117,6 +117,12 @@ It runs entirely in your browser: no account, no server, nothing to install.
 - Opacity, layer order, lock, duplicate and delete, plus a right-click menu.
 - Unlimited undo/redo.
 
+**Translation (free, on this device)** 🌐
+- **Bilingual slides**: *Review → Translate slides* adds the translation (e.g. Bahasa Indonesia) under every line of a slide or the whole presentation, shrinking text to fit. Or replace the text, or make a translated copy. Speaker notes can be translated too, and *Remove translations* takes them off again.
+- **Live subtitles in the slide show**: press **C** (or the **CC** button) to show a translation of the slide text, or of your speaker notes, at the bottom of the screen. Pick the language in the CC menu.
+- **The app in Bahasa Indonesia**: the 🌐 button switches SlideCraft's menus and buttons (your slides are never changed). More languages (Malay, Filipino, Javanese, Thai, Vietnamese, Chinese, Japanese, Korean, Hindi, Arabic, Spanish, French, German, Portuguese) are translated automatically where the browser has a built-in translator.
+- Uses the browser's built-in translator (Google Chrome) when it has one, otherwise SlideCraft's built-in AI model (downloaded once). Text never leaves your computer. New languages can be added in `src/ai/translate.ts`; interface wording lives in `src/i18n/`.
+
 **More PowerPoint tools**
 - **Font and paragraph** (while typing): superscript (Ctrl+.) and subscript (Ctrl+,), text highlight colours, numbered lists, increase/decrease list level. The **Aa** menu has *Change case* (Sentence case, lowercase, UPPERCASE, Capitalize Each Word, tOGGLE cASE), line spacing, character spacing, 1–3 text columns, text outline and *Clear all formatting*.
 - **Shape effects** for any object: shadow, glow (any colour), reflection and 3-D rotation.

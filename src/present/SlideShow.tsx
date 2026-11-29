@@ -8,6 +8,7 @@ import { runMorph } from '../animation/morph';
 import { stopPreview } from '../animation/editorPreview';
 import { Icon } from '../ui/Icon';
 import { isRecording, stopRecording } from './recorder';
+import { SubtitleBar, SubtitleMenu, toggleSubtitles, useSubtitles } from './Subtitles';
 
 type Nav = 'forward' | 'back' | 'jump';
 
@@ -25,6 +26,8 @@ export function SlideShow() {
   const [now, setNow] = useState(() => Date.now());
   const [countdown, setCountdown] = useState<{ endsAt: number; total: number } | null>(null);
   const [timerMenu, setTimerMenu] = useState(false);
+  const [subsMenu, setSubsMenu] = useState(false);
+  const subsOn = useSubtitles((s) => s.on);
   const slides = useMemo(() => deck.slides.filter((s) => !s.hidden), [deck.slides]);
 
   const initial = useMemo(() => {
@@ -252,6 +255,7 @@ export function SlideShow() {
       if (k === 'w' || k === 'W' || k === ',') return handled(), a.setBlank((b) => (b === 'white' ? null : 'white'));
       if (k === 'F5') return handled();
       if (k === 't' || k === 'T') return handled(), setTimerMenu((m) => !m);
+      if (k === 'c' || k === 'C') return handled(), toggleSubtitles();
     };
     const onResize = () => setView({ w: window.innerWidth, h: window.innerHeight });
     let wasFullscreen = false;
@@ -337,6 +341,8 @@ export function SlideShow() {
       )}
       {ended && <div className="show-end">End of slide show · click to exit</div>}
       {blank && <div className={`show-blank ${blank}`} />}
+      <SubtitleBar slide={ended ? undefined : slide} next={slides[index + 1]} />
+      {subsMenu && <SubtitleMenu onClose={() => setSubsMenu(false)} />}
       {timerMenu && (
         <div className="timer-menu" onClick={stop} onContextMenu={stop}>
           <strong>Countdown</strong>
@@ -358,6 +364,7 @@ export function SlideShow() {
         <button title="Next (→)" onClick={next}><Icon name="arrowRight" size={16} /></button>
         <span className="show-elapsed" title="Time presenting">⏱ {mmss(now - startedAt)}</span>
         <button title="Countdown timer (T)" onClick={() => setTimerMenu((m) => !m)}>⏲</button>
+        <button title="Translated subtitles (C)" className={subsOn ? 'on' : ''} onClick={() => setSubsMenu((m) => !m)}>CC</button>
         {mode === 'record' && isRecording() && <span className="rec-dot" title="Recording">● REC</span>}
         {mode === 'rehearse' && <span className="rec-dot rehearse" title="Rehearsing: time on this slide">⏱ This slide {mmss(now - slideStart.current)}</span>}
         {autoplayMs && <span title="Autoplay">▶ auto</span>}

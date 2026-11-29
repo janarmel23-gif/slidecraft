@@ -161,3 +161,42 @@ test('PowerPoint tools: text formatting, effects, Insert, View and Review menus'
   await page.getByRole('menuitem', { name: 'Check accessibility…' }).click();
   await expect(page.getByRole('dialog', { name: 'Accessibility checker' })).toBeVisible();
 });
+
+test('translation: Bahasa Indonesia interface, bilingual slides and live subtitles', async ({ page }) => {
+  // A stand-in for the browser's built-in translator, so the test runs offline.
+  await page.addInitScript(() => {
+    (window as unknown as { Translator: unknown }).Translator = {
+      availability: async () => 'available',
+      create: async () => ({ translate: async (t: string) => `ID: ${t}` }),
+    };
+  });
+  await page.goto('/');
+
+  // The app's own menus switch to Bahasa Indonesia.
+  await page.getByRole('button', { name: 'App language' }).click();
+  await page.getByRole('menuitemradio', { name: 'Bahasa Indonesia' }).click();
+  await expect(page.getByRole('heading', { name: 'Mau mendesain apa hari ini?' })).toBeVisible();
+
+  // Make a slide with a title.
+  await page.locator('.size-card').first().click();
+  await expect(page.locator('.editor')).toBeVisible();
+  await page.locator('.slide-frame .sc-el').first().dblclick();
+  await page.keyboard.type('The water cycle');
+  await page.keyboard.press('Escape');
+
+  // Review → Translate slides → bilingual.
+  await page.getByRole('button', { name: 'Tinjau', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Terjemahkan slide…' }).click();
+  await expect(page.getByText('Slide dwibahasa')).toBeVisible();
+  await page.locator('.translate-dialog').getByRole('button', { name: 'Terjemahkan', exact: true }).click();
+  await expect(page.locator('.slide-frame p[data-tr="id"]')).toHaveText('ID: The water cycle');
+  // The slide's own words are never changed by the interface language.
+  await expect(page.locator('.slide-frame').getByText('The water cycle', { exact: true })).toBeVisible();
+
+  // Live subtitles in the slide show (C).
+  await page.keyboard.press('F5');
+  await expect(page.locator('.show')).toBeVisible();
+  await page.keyboard.press('c');
+  await expect(page.locator('.show-subs')).toContainText('ID: The water cycle');
+  await page.keyboard.press('Escape');
+});

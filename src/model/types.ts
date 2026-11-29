@@ -103,6 +103,8 @@ export interface TextStyle {
   columns?: number;
   /** Outline around each letter (WordArt-style text outline). */
   outline?: { color: string; width: number };
+  /** Font size before a bilingual translation shrank the text to fit (restored when it is removed). */
+  bilingualBase?: number;
 }
 
 export interface TextElement extends ElementBase {

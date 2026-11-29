@@ -8,6 +8,7 @@ import { navigate } from './router';
 import { ACCEPT_UPLOADS, importFile } from '../io/pptx/browser';
 import { useGoogle } from '../cloud/google';
 import { DriveFilesDialog, GoogleAccount, GoogleG } from '../cloud/ui/GoogleAccount';
+import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Icon } from '../ui/Icon';
 import { TemplateGallery } from '../templates/ui/TemplateGallery';
 import { GenerateDialog, TemplatePreview } from '../templates/ui/TemplateDialogs';
@@ -111,6 +112,7 @@ export function Dashboard() {
           <button className="btn ghost light" onClick={() => fileRef.current?.click()}>
             <Icon name="upload" /> Upload PowerPoint
           </button>
+          <LanguagePicker light />
           <GoogleAccount light />
         </div>
         <input

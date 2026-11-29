@@ -1,4 +1,4 @@
-import { Mark, mergeAttributes, type Editor } from '@tiptap/react';
+import { Extension, Mark, mergeAttributes, type Editor } from '@tiptap/react';
 import type { Node as PMNode } from '@tiptap/pm/model';
 
 /**
@@ -36,6 +36,26 @@ export const Highlight = Mark.create({
   }),
   parseHTML: () => [{ tag: 'mark' }],
   renderHTML: ({ HTMLAttributes }) => ['mark', mergeAttributes(HTMLAttributes), 0],
+});
+
+/**
+ * Keeps the "this paragraph is a translation" marker (data-tr="id") on bilingual slides while
+ * the text is edited.
+ */
+export const TranslationLine = Extension.create({
+  name: 'translationLine',
+  addGlobalAttributes: () => [
+    {
+      types: ['paragraph'],
+      attributes: {
+        tr: {
+          default: null,
+          parseHTML: (el) => el.getAttribute('data-tr'),
+          renderHTML: (attrs) => (attrs.tr ? { 'data-tr': attrs.tr as string } : {}),
+        },
+      },
+    },
+  ],
 });
 
 // ------------------------------------------------------------------ Change case

@@ -211,7 +211,7 @@ export function TextMoreMenu({ ids, style, editor }: { ids: string[]; style: Tex
 const SHADOWS: { label: string; fx?: Effects['shadow'] }[] = [
   { label: 'None' },
   { label: 'Soft', fx: { x: 0, y: 8, blur: 24, color: 'rgba(0,0,0,0.25)' } },
-  { label: 'Close', fx: { x: 4, y: 4, blur: 6, color: 'rgba(0,0,0,0.35)' } },
+  { label: 'Near', fx: { x: 4, y: 4, blur: 6, color: 'rgba(0,0,0,0.35)' } },
   { label: 'Hard', fx: { x: 10, y: 10, blur: 0, color: 'rgba(0,0,0,0.6)' } },
   { label: 'Lifted', fx: { x: 0, y: 24, blur: 40, color: 'rgba(0,0,0,0.3)' } },
 ];

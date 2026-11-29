@@ -9,6 +9,7 @@ import { downloadPptx, showNotice } from '../io/pptx/browser';
 import { useGoogle } from '../cloud/google';
 import { FileMenu, openTool } from './tools/Tools';
 import { InsertMenu, ReviewMenu, ViewMenu } from './tools/InsertMenu';
+import { LanguagePicker } from '../i18n/LanguagePicker';
 import { PresentMenu } from '../present/PresentMenu';
 import { DRIVE_FORMATS, reconnectDrive, saveToDrive, useDriveBusy, useDriveSync } from '../cloud/driveActions';
 import { GoogleAccount, GoogleG, useGoogleSignIn } from '../cloud/ui/GoogleAccount';
@@ -233,6 +234,7 @@ export function TopBar() {
           {driveBusy === 'project' ? '…' : <GoogleG size={18} />}
         </button>
       )}
+      <LanguagePicker light />
       <GoogleAccount compact light />
       {signInDialog}
       <ExportHost />

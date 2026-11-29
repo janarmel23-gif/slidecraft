@@ -11,10 +11,11 @@ import { effectsCss, resolveBackground, textCss } from '../../render/styles';
 import { useActiveTextEditor } from '../canvas/TextEditor';
 import { setViewOption, toggleViewOption, useViewOptions } from '../viewOptions';
 import { showNotice } from '../../io/pptx/browser';
+import { TranslateDialog } from './TranslateDialog';
 
 // ------------------------------------------------------------------ State
 
-export type InsertDialog = 'link' | 'video' | 'audio' | 'symbol' | 'datetime' | 'wordart' | 'a11y' | null;
+export type InsertDialog = 'link' | 'video' | 'audio' | 'symbol' | 'datetime' | 'wordart' | 'a11y' | 'translate' | null;
 
 /** Which Insert/Review dialog is open, plus the text selection to act on when it closes. */
 export const useInsert = create<{ dialog: InsertDialog; sel: { from: number; to: number } | null }>(() => ({ dialog: null, sel: null }));
@@ -156,8 +157,9 @@ export function ReviewMenu() {
   const items: Item[] = [
     { icon: '✓', label: 'Check spelling as you type', checked: spell, onClick: () => setViewOption('spellcheck', !spell) },
     { icon: '♿', label: 'Check accessibility…', onClick: () => openInsert('a11y') },
+    { icon: '🌐', label: 'Translate slides…', onClick: () => openInsert('translate') },
   ];
-  return <Menu label="Review" title="Spelling and accessibility" items={items} />;
+  return <Menu label="Review" title="Spelling, accessibility and translation" items={items} />;
 }
 
 /** Toolbar button for links on the selected object or words. */
@@ -183,6 +185,7 @@ export function InsertHost() {
   if (dialog === 'symbol') return <SymbolDialog />;
   if (dialog === 'datetime') return <DateTimeDialog />;
   if (dialog === 'wordart') return <WordArtDialog />;
+  if (dialog === 'translate') return <TranslateDialog onClose={closeInsert} />;
   return <AccessibilityDialog />;
 }
 

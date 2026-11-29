@@ -6,7 +6,7 @@ import { Placeholder } from '@tiptap/extensions';
 import { getCurrentSlide, useEditor } from '../../store/editorStore';
 import { PLACEHOLDER_PROMPTS } from '../../model/layouts';
 import { isEmptyHtml } from '../../render/styles';
-import { Highlight, Subscript, Superscript } from './textMarks';
+import { Highlight, Subscript, Superscript, TranslationLine } from './textMarks';
 import { useViewOptions } from '../viewOptions';
 import type { ShapeElement, SlideElement, TextElement } from '../../model/types';
 
@@ -36,6 +36,7 @@ export function TextEditor({ el }: { el: TextElement | ShapeElement }) {
       Superscript,
       Subscript,
       Highlight,
+      TranslationLine,
     ],
     // Spell check underlines misspelt words while typing (Review → Spelling turns it off).
     editorProps: { attributes: { spellcheck: String(useViewOptions.getState().spellcheck) } },
