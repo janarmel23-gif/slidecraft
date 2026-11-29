@@ -1,4 +1,5 @@
 import type { AnimationType, Direction } from '../model/types';
+import { WRITING_EFFECTS, type CustomArgs, type CustomRun } from './writing';
 
 /**
  * Element animation catalog: Canva-style names plus PowerPoint classics.
@@ -17,6 +18,8 @@ export interface EffectContext {
   textLength: number; // typewriter
 }
 
+export type BurstKind = 'confetti' | 'sparkle' | 'hearts' | 'stars' | 'fireworks';
+
 export interface EffectDef {
   id: string;
   label: string;
@@ -24,6 +27,17 @@ export interface EffectDef {
   durationMs: number;
   directions?: Direction[];
   defaultDirection?: Direction;
+  /** Particles that fly out of the element when it plays (see particles.ts). */
+  burst?: BurstKind;
+  /** Shown with a ✨ badge in the picker. */
+  wow?: boolean;
+  /** Writing effects get their own tab in the Animate panel. */
+  group?: 'writing';
+  /**
+   * Effects that animate pieces inside the element (letters, words, strokes). Returns null when
+   * the element has nothing suitable, in which case `build` keyframes are used instead.
+   */
+  custom?: (args: CustomArgs) => CustomRun | null;
   build(ctx: EffectContext): { keyframes: Keyframe[]; easing: string };
 }
 
@@ -278,14 +292,14 @@ const emphasis: EffectDef[] = [
 ];
 
 // ---------------------------------------------------------------- Exits
-const byId = (list: EffectDef[], id: string) => list.find((e) => e.id === id)!;
 function exitFrom(id: string, label: string, entranceId: string, durationMs: number, directional = false): EffectDef {
-  const ent = byId(entrances, entranceId);
   return {
     id, label, type: 'exit', durationMs,
     ...(directional ? { directions: ALL_DIRS, defaultDirection: 'right' as Direction } : {}),
     build: (c) => {
       // An exit "towards right" is the mirror of an entrance "from right".
+      // Looked up lazily: some entrances are declared further down this file.
+      const ent = getEffect(entranceId)!;
       const { keyframes } = ent.build(c);
       return { keyframes: reverse(keyframes), easing: EASE_IN };
     },
@@ -390,11 +404,202 @@ const motion: EffectDef[] = (
   build: (c: EffectContext) => ({ keyframes: pathKeyframes(MOTION_PATHS[id], c), easing: EASE_IN_OUT }),
 }));
 
-export const EFFECTS: EffectDef[] = [...entrances, ...emphasis, ...exits, ...motion];
+// ---------------------------------------------------------------- Wow effects (for the classroom)
+const wowEntrances: EffectDef[] = [
+  {
+    id: 'spiralIn', label: 'Spiral', type: 'entrance', durationMs: 1100, wow: true,
+    build: () => ({ keyframes: [{ opacity: 0, transform: 'rotate(-540deg) scale(0)' }, { opacity: 1, transform: 'rotate(0deg) scale(1)' }], easing: EASE_OUT }),
+  },
+  {
+    id: 'swing', label: 'Swing', type: 'entrance', durationMs: 1200, wow: true,
+    build: () => ({
+      keyframes: [
+        { offset: 0, opacity: 0, transformOrigin: '50% 0%', transform: 'perspective(800px) rotateX(-100deg)' },
+        { offset: 0.5, opacity: 1, transformOrigin: '50% 0%', transform: 'perspective(800px) rotateX(25deg)' },
+        { offset: 0.75, opacity: 1, transformOrigin: '50% 0%', transform: 'perspective(800px) rotateX(-10deg)' },
+        { offset: 1, opacity: 1, transformOrigin: '50% 0%', transform: 'perspective(800px) rotateX(0deg)' },
+      ],
+      easing: 'ease-out',
+    }),
+  },
+  {
+    id: 'rollIn', label: 'Roll in', type: 'entrance', durationMs: 1000, wow: true,
+    build: (c) => ({ keyframes: [{ opacity: 0, transform: tr(-Math.max(c.w, 200), 0, c, 'rotate(-120deg)') }, { opacity: 1, transform: tr(0, 0, c, 'rotate(0deg)') }], easing: EASE_OUT }),
+  },
+  {
+    id: 'elastic', label: 'Elastic', type: 'entrance', durationMs: 1100, wow: true,
+    build: () => ({
+      keyframes: [
+        { offset: 0, opacity: 0, transform: 'scale(0, 0)' },
+        { offset: 0.3, opacity: 1, transform: 'scale(1.25, 0.75)' },
+        { offset: 0.45, transform: 'scale(0.8, 1.2)' },
+        { offset: 0.6, transform: 'scale(1.12, 0.9)' },
+        { offset: 0.75, transform: 'scale(0.96, 1.04)' },
+        { offset: 1, opacity: 1, transform: 'scale(1, 1)' },
+      ],
+      easing: 'ease-out',
+    }),
+  },
+  {
+    id: 'glitch', label: 'Glitch', type: 'entrance', durationMs: 900, wow: true,
+    build: (c) => {
+      const j = Math.max(6, c.w * 0.03);
+      return {
+        keyframes: [
+          { offset: 0, opacity: 0, clipPath: 'inset(40% 0% 50% 0%)', transform: tr(-j, 0, c) },
+          { offset: 0.15, opacity: 1, clipPath: 'inset(10% 0% 70% 0%)', transform: tr(j, 0, c) },
+          { offset: 0.3, clipPath: 'inset(70% 0% 5% 0%)', transform: tr(-j * 0.6, 0, c) },
+          { offset: 0.45, clipPath: 'inset(25% 0% 45% 0%)', transform: tr(j * 0.8, 0, c) },
+          { offset: 0.6, clipPath: 'inset(0% 0% 20% 0%)', transform: tr(-j * 0.3, 0, c) },
+          { offset: 0.8, clipPath: 'inset(0% 0% 0% 0%)', transform: tr(j * 0.2, 0, c) },
+          { offset: 1, opacity: 1, clipPath: 'inset(0% 0% 0% 0%)', transform: REST },
+        ],
+        easing: 'steps(1, end)',
+      };
+    },
+  },
+  {
+    id: 'lightSpeed', label: 'Light speed', type: 'entrance', durationMs: 800, wow: true,
+    build: (c) => ({
+      keyframes: [
+        { offset: 0, opacity: 0, transform: tr(c.slideW * 0.6, 0, c, 'skewX(-30deg)') },
+        { offset: 0.6, opacity: 1, transform: tr(0, 0, c, 'skewX(20deg)') },
+        { offset: 0.8, transform: tr(0, 0, c, 'skewX(-5deg)') },
+        { offset: 1, opacity: 1, transform: tr(0, 0, c, 'skewX(0deg)') },
+      ],
+      easing: 'ease-out',
+    }),
+  },
+  {
+    id: 'jackInBox', label: 'Jack-in-box', type: 'entrance', durationMs: 1000, wow: true,
+    build: () => ({
+      keyframes: [
+        { offset: 0, opacity: 0, transformOrigin: '50% 100%', transform: 'scale(0.1) rotate(30deg)' },
+        { offset: 0.5, transformOrigin: '50% 100%', transform: 'rotate(-10deg)' },
+        { offset: 0.7, transformOrigin: '50% 100%', transform: 'rotate(3deg)' },
+        { offset: 1, opacity: 1, transformOrigin: '50% 100%', transform: 'scale(1) rotate(0deg)' },
+      ],
+      easing: 'ease-out',
+    }),
+  },
+  {
+    id: 'unfold', label: 'Unfold', type: 'entrance', durationMs: 900, wow: true,
+    build: () => ({
+      keyframes: [
+        { opacity: 0, transformOrigin: '50% 0%', transform: 'scaleY(0)' },
+        { opacity: 1, transformOrigin: '50% 0%', transform: 'scaleY(1)' },
+      ],
+      easing: BACK_OUT,
+    }),
+  },
+  {
+    id: 'confettiIn', label: 'Confetti pop', type: 'entrance', durationMs: 900, wow: true, burst: 'confetti',
+    build: () => ({ keyframes: [{ opacity: 0, transform: 'scale(0.3)' }, { opacity: 1, transform: 'scale(1)' }], easing: BACK_OUT }),
+  },
+];
+
+const wowEmphasis: EffectDef[] = [
+  {
+    id: 'confetti', label: 'Confetti', type: 'emphasis', durationMs: 1400, wow: true, burst: 'confetti',
+    build: () => ({ keyframes: [{ transform: 'scale(1)' }, { transform: 'scale(1.12)', offset: 0.2 }, { transform: 'scale(1)' }], easing: EASE_OUT }),
+  },
+  {
+    id: 'sparkle', label: 'Sparkle', type: 'emphasis', durationMs: 1400, wow: true, burst: 'sparkle',
+    build: () => ({ keyframes: [{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)', offset: 0.25 }, { filter: 'brightness(1)' }], easing: EASE_OUT }),
+  },
+  {
+    id: 'hearts', label: 'Hearts', type: 'emphasis', durationMs: 1600, wow: true, burst: 'hearts',
+    build: () => ({ keyframes: [{ transform: 'scale(1)' }, { transform: 'scale(1.08)', offset: 0.3 }, { transform: 'scale(1)' }], easing: EASE_OUT }),
+  },
+  {
+    id: 'starBurst', label: 'Gold stars', type: 'emphasis', durationMs: 1500, wow: true, burst: 'stars',
+    build: () => ({ keyframes: [{ transform: 'rotate(0deg) scale(1)' }, { transform: 'rotate(-6deg) scale(1.15)', offset: 0.3 }, { transform: 'rotate(0deg) scale(1)' }], easing: EASE_OUT }),
+  },
+  {
+    id: 'fireworks', label: 'Fireworks', type: 'emphasis', durationMs: 1800, wow: true, burst: 'fireworks',
+    build: () => ({ keyframes: [{ filter: 'brightness(1)' }, { filter: 'brightness(1.4)', offset: 0.15 }, { filter: 'brightness(1)' }], easing: EASE_OUT }),
+  },
+  {
+    id: 'rainbow', label: 'Rainbow', type: 'emphasis', durationMs: 2000, wow: true,
+    build: () => ({ keyframes: [{ filter: 'hue-rotate(0deg) saturate(1)' }, { filter: 'hue-rotate(180deg) saturate(1.6)' }, { filter: 'hue-rotate(360deg) saturate(1)' }], easing: 'linear' }),
+  },
+  {
+    id: 'float', label: 'Float', type: 'emphasis', durationMs: 2400, wow: true,
+    build: (c) => ({ keyframes: [0, -18, 0, -18, 0].map((y) => ({ transform: tr(0, y, c) })), easing: 'ease-in-out' }),
+  },
+  {
+    id: 'rubberBand', label: 'Rubber band', type: 'emphasis', durationMs: 1000, wow: true,
+    build: () => ({
+      keyframes: [
+        { offset: 0, transform: 'scale(1, 1)' },
+        { offset: 0.3, transform: 'scale(1.25, 0.75)' },
+        { offset: 0.4, transform: 'scale(0.75, 1.25)' },
+        { offset: 0.5, transform: 'scale(1.15, 0.85)' },
+        { offset: 0.65, transform: 'scale(0.95, 1.05)' },
+        { offset: 0.75, transform: 'scale(1.05, 0.95)' },
+        { offset: 1, transform: 'scale(1, 1)' },
+      ],
+      easing: 'ease-in-out',
+    }),
+  },
+  {
+    id: 'pendulum', label: 'Pendulum', type: 'emphasis', durationMs: 1400, wow: true,
+    build: () => ({
+      keyframes: ['0deg', '15deg', '-10deg', '5deg', '-5deg', '0deg'].map((r) => ({ transformOrigin: '50% 0%', transform: `rotate(${r})` })),
+      easing: 'ease-in-out',
+    }),
+  },
+  {
+    id: 'jello', label: 'Jello', type: 'emphasis', durationMs: 1000, wow: true,
+    build: () => ({
+      keyframes: ['0deg', '-12.5deg', '6.25deg', '-3.1deg', '1.6deg', '-0.8deg', '0deg'].map((d) => ({ transform: `skew(${d}, ${d})` })),
+      easing: 'ease-in-out',
+    }),
+  },
+];
+
+const wowExits: EffectDef[] = [
+  exitFrom('spiralOut', 'Spiral out', 'spiralIn', 900),
+  exitFrom('rollOut', 'Roll out', 'rollIn', 900),
+  exitFrom('lightSpeedOut', 'Light speed out', 'lightSpeed', 700),
+  {
+    id: 'hinge', label: 'Hinge', type: 'exit', durationMs: 1800, wow: true,
+    build: (c) => ({
+      keyframes: [
+        { offset: 0, transformOrigin: '0% 0%', transform: tr(0, 0, c, 'rotate(0deg)'), opacity: 1, easing: 'ease-in-out' },
+        { offset: 0.2, transformOrigin: '0% 0%', transform: tr(0, 0, c, 'rotate(80deg)'), easing: 'ease-in-out' },
+        { offset: 0.4, transformOrigin: '0% 0%', transform: tr(0, 0, c, 'rotate(60deg)'), easing: 'ease-in-out' },
+        { offset: 0.6, transformOrigin: '0% 0%', transform: tr(0, 0, c, 'rotate(80deg)'), opacity: 1, easing: 'ease-in-out' },
+        { offset: 1, transformOrigin: '0% 0%', transform: tr(0, c.slideH, c, 'rotate(70deg)'), opacity: 0 },
+      ],
+      easing: 'linear',
+    }),
+  },
+  {
+    id: 'dropOut', label: 'Drop', type: 'exit', durationMs: 900, wow: true,
+    build: (c) => ({ keyframes: [{ opacity: 1, transform: tr(0, 0, c, 'rotate(0deg)') }, { opacity: 0, transform: tr(0, c.slideH * 0.7, c, 'rotate(25deg)') }], easing: EASE_IN }),
+  },
+  {
+    id: 'poofOut', label: 'Poof', type: 'exit', durationMs: 700, wow: true, burst: 'sparkle',
+    build: () => ({ keyframes: [{ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(1.4)', filter: 'blur(12px)' }], easing: EASE_OUT }),
+  },
+];
+
+export const EFFECTS: EffectDef[] = [
+  ...entrances,
+  ...wowEntrances,
+  ...emphasis,
+  ...wowEmphasis,
+  ...exits,
+  ...wowExits,
+  ...motion,
+  ...WRITING_EFFECTS,
+];
 const EFFECT_MAP = new Map(EFFECTS.map((e) => [e.id, e]));
 
 export const getEffect = (id: string): EffectDef | undefined => EFFECT_MAP.get(id);
-export const effectsOfType = (t: AnimationType) => EFFECTS.filter((e) => e.type === t);
+export const effectsOfType = (t: AnimationType) => EFFECTS.filter((e) => e.type === t && e.group !== 'writing');
+export const writingEffects = () => EFFECTS.filter((e) => e.group === 'writing');
 
 export const TYPE_LABELS: Record<AnimationType, string> = {
   entrance: 'Enter',

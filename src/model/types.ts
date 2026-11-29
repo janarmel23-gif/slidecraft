@@ -21,7 +21,7 @@ export type Background =
   | { kind: 'solid'; color: string }
   | { kind: 'gradient'; angle: number; stops: GradientStop[] }
   | { kind: 'image'; src: string; fit: 'cover' | 'contain' | 'tile' }
-  | { kind: 'pattern'; pattern: 'dots' | 'grid' | 'stripes' | 'checks'; fg: string; bg: string };
+  | { kind: 'pattern'; pattern: 'dots' | 'grid' | 'stripes' | 'checks' | 'lines'; fg: string; bg: string };
 
 // ---------- Effects (WordArt / shape effects) ----------
 export interface Shadow {
@@ -127,6 +127,8 @@ export interface ShapeElement extends ElementBase {
   type: 'shape';
   shape: ShapeKind;
   fill: string;
+  /** Opacity of the fill only (0..1, default 1); the border and text stay solid. */
+  fillOpacity?: number;
   stroke: string;
   strokeWidth: number;
   html?: string; // optional text inside a shape
@@ -142,9 +144,19 @@ export interface LineElement extends ElementBase {
   endArrow?: boolean;
 }
 
+/**
+ * A frame clips a picture to a shape or to freehand strokes (Canva-style "Change to frame").
+ * Coordinates are in the frame's own viewBox, stretched to the element box.
+ */
+export type ImageFrame =
+  | { kind: 'shape'; shape: ShapeKind }
+  | { kind: 'strokes'; viewW: number; viewH: number; strokes: { points: number[]; width: number }[] };
+
 export interface ImageElement extends ElementBase {
   type: 'image';
-  src: string; // 'asset:<id>' for uploads, or a URL / data URL
+  /** 'asset:<id>' for uploads, or a URL / data URL. Empty for a frame that has no photo yet. */
+  src: string;
+  frame?: ImageFrame;
   crop?: { x: number; y: number; w: number; h: number }; // fractions 0..1
   radius?: number;
   filters?: {
@@ -153,6 +165,9 @@ export interface ImageElement extends ElementBase {
     saturation?: number;
     temperature?: number;
     blur?: number;
+    grayscale?: number;
+    sepia?: number;
+    hue?: number;
   };
   flipX?: boolean;
   flipY?: boolean;
@@ -181,6 +196,12 @@ export interface TableElement extends ElementBase {
   headerRow: boolean;
   banded: boolean;
   borderColor: string;
+  /** Cell text style (size, font, colour). */
+  style?: TextStyle;
+  headerFill?: string;
+  headerColor?: string;
+  bandFill?: string;
+  fill?: string;
 }
 
 export interface ChartElement extends ElementBase {
@@ -188,6 +209,11 @@ export interface ChartElement extends ElementBase {
   chartType: 'bar' | 'column' | 'line' | 'pie' | 'doughnut' | 'area';
   labels: string[];
   series: { name: string; values: number[]; color?: string }[];
+  title?: string;
+  showLegend?: boolean;
+  showValues?: boolean;
+  textColor?: string;
+  fontFamily?: string;
 }
 
 export interface SmartArtElement extends ElementBase {
@@ -201,6 +227,32 @@ export interface IconElement extends ElementBase {
   type: 'icon';
   svg: string;
   color: string;
+}
+
+/** Classroom activities that become interactive in the slide show (and the HTML player). */
+export type WidgetKind = 'spinner' | 'scoreboard' | 'timer' | 'match';
+export interface WidgetElement extends ElementBase {
+  type: 'widget';
+  widget: WidgetKind;
+  /** Spinner names or scoreboard teams. */
+  items: string[];
+  /** Matching game pairs. */
+  pairs?: { left: string; right: string }[];
+  /** Timer length in seconds. */
+  seconds?: number;
+  colors: string[];
+  fontFamily: string;
+  textColor: string;
+}
+
+/** Freehand drawing (pen, marker, highlighter, signature). Paths use the element box as viewBox. */
+export interface DrawingElement extends ElementBase {
+  type: 'drawing';
+  /** Size of the box the paths were drawn in; paths scale with the element. */
+  viewW: number;
+  viewH: number;
+  /** Each stroke is a flat [x0, y0, x1, y1, …] list in viewBox units. */
+  strokes: { points: number[]; color: string; width: number; opacity: number }[];
 }
 
 export interface GroupElement extends ElementBase {
@@ -224,6 +276,8 @@ export type SlideElement =
   | ChartElement
   | SmartArtElement
   | IconElement
+  | DrawingElement
+  | WidgetElement
   | GroupElement
   | ZoomElement;
 
@@ -243,6 +297,10 @@ export type TransitionKind =
   | 'uncover'
   | 'flip'
   | 'cube'
+  | 'diamond'
+  | 'spin'
+  | 'swirl'
+  | 'drop'
   | 'morph';
 
 export interface Transition {
@@ -314,6 +372,14 @@ export interface Comment {
   replies: { id: Id; author: string; text: string; createdAt: number }[];
 }
 
+export type DriveFormat = 'project' | 'pptx' | 'slides';
+export interface DriveLink {
+  fileId: string;
+  name: string;
+  webViewLink?: string;
+  savedAt: number;
+}
+
 export interface Presentation {
   id: Id;
   version: number;
@@ -326,6 +392,8 @@ export interface Presentation {
   slides: Slide[];
   brandKitId?: Id;
   comments: Comment[];
+  /** Copies saved to the user's Google Drive, by format (re-saving updates the same file). */
+  drive?: Partial<Record<DriveFormat, DriveLink>>;
   createdAt: number;
   updatedAt: number;
 }

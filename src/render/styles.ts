@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { Background, Effects, Presentation, Slide, TextStyle } from '../model/types';
+import type { Background, Effects, ImageElement, Presentation, Slide, TextStyle } from '../model/types';
 
 export function backgroundCss(bg: Background | undefined, resolvedImage?: string): CSSProperties {
   if (!bg) return { background: '#ffffff' };
@@ -33,6 +33,11 @@ export function backgroundCss(bg: Background | undefined, resolvedImage?: string
         },
         stripes: {
           backgroundImage: `repeating-linear-gradient(45deg, ${fg} 0 12px, transparent 12px 36px)`,
+        },
+        lines: {
+          // Ruled notebook paper.
+          backgroundImage: `linear-gradient(transparent 0 calc(100% - 3px), ${fg} calc(100% - 3px))`,
+          backgroundSize: '100% 64px',
         },
         checks: {
           backgroundImage: `conic-gradient(${fg} 25%, transparent 0 50%, ${fg} 0 75%, transparent 0)`,
@@ -101,3 +106,23 @@ export function effectsCss(fx: Effects | undefined): CSSProperties {
 
 export const isEmptyHtml = (html: string | undefined) =>
   !html || html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim() === '';
+
+/** CSS filter for image adjustments and filter presets. */
+export function filterCss(f: ImageElement['filters'] | undefined): string {
+  if (!f) return '';
+  const t = f.temperature ?? 0;
+  return [
+    f.brightness != null && f.brightness !== 1 && `brightness(${f.brightness})`,
+    f.contrast != null && f.contrast !== 1 && `contrast(${f.contrast})`,
+    f.saturation != null && f.saturation !== 1 && `saturate(${f.saturation})`,
+    f.grayscale ? `grayscale(${f.grayscale})` : '',
+    f.sepia ? `sepia(${f.sepia})` : '',
+    t > 0 ? `sepia(${(t * 0.35).toFixed(2)}) saturate(${(1 + t * 0.3).toFixed(2)})` : '',
+    t < 0 ? `hue-rotate(${(-t * 18).toFixed(0)}deg) saturate(${(1 + t * 0.15).toFixed(2)})` : '',
+    f.hue ? `hue-rotate(${f.hue}deg)` : '',
+    f.blur ? `blur(${f.blur}px)` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+

@@ -1,8 +1,14 @@
-import type { ReactNode } from 'react';
-import { getCurrentSlide, useEditor } from '../../store/editorStore';
+import { useRef, useState, type ReactNode } from 'react';
+import { useDismiss } from '../../ui/ContextMenu';
+import { FontPicker } from '../../fonts/FontPicker';
+import { getCurrentSlide, isSurfaceId, LAYOUT_PREFIX, MASTER_PREFIX, useEditor } from '../../store/editorStore';
 import type { LineElement, ShapeElement, SlideElement, TextStyle } from '../../model/types';
 import { useActiveTextEditor } from '../canvas/TextEditor';
 import { Icon, type IconName } from '../../ui/Icon';
+import { ObjectControls } from './ObjectControls';
+import { CopyStyleButton, PositionPopover } from '../tools/Tools';
+import { framePlan } from '../../model/frame';
+import { changeToFrame } from '../tools/frameActions';
 
 export const FONTS = [
   'Inter',
@@ -11,6 +17,9 @@ export const FONTS = [
   'Playfair Display',
   'Roboto Slab',
   'Lora',
+  'Caveat',
+  'Patrick Hand',
+  'Fredoka',
   'Arial',
   'Georgia',
   'Times New Roman',
@@ -28,7 +37,7 @@ export function ContextToolbar() {
   if (!slide) return <div className="ctx-toolbar" />;
   if (selected.length === 0) return <SlideToolbar />;
 
-  const textTargets = selected.filter((e) => e.type === 'text' || (e.type === 'shape' && e.style));
+  const textTargets = selected.filter((e) => e.type === 'text' || ((e.type === 'shape' || e.type === 'table') && 'style' in e && e.style));
   const shapes = selected.filter((e): e is ShapeElement => e.type === 'shape');
   const lines = selected.filter((e): e is LineElement => e.type === 'line');
   const allText = textTargets.length === selected.length;
@@ -37,6 +46,17 @@ export function ContextToolbar() {
     <div className="ctx-toolbar" role="toolbar" aria-label="Format selection">
       {shapes.length > 0 && <ShapeControls shapes={shapes} />}
       {lines.length > 0 && <LineControls lines={lines} />}
+      {framePlan(selected) && (
+        <button
+          className="tb-text-btn"
+          title={selected.length > 1 ? 'Put the photo inside this shape or drawing' : 'Turn this shape or drawing into a photo frame'}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => void changeToFrame()}
+        >
+          ⬚ Change to frame
+        </button>
+      )}
+      <ObjectControls selected={selected} />
       {(allText || (editingId && textTargets.length > 0)) && <TextControls targets={textTargets} />}
       <div className="tb-spacer" />
       <CommonControls selected={selected} />
@@ -73,6 +93,72 @@ function ColorInput({ value, title, onChange, children }: { value: string; title
 }
 
 const Sep = () => <div className="tb-sep" />;
+
+const HEX6 = /^#[0-9a-f]{6}$/i;
+/** '#rrggbb' + opacity → 'rgba(…)' for previews. */
+export function withAlpha(hex: string, alpha: number): string {
+  if (!HEX6.test(hex) || alpha >= 1) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${Math.max(0, alpha)})`;
+}
+const CHECKER = 'repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0/8px 8px';
+
+/**
+ * Canva-style fill colour menu: colour, hex code and a transparency slider in one place,
+ * instead of a separate transparency tool.
+ */
+function FillColorMenu({ color, alpha, title, onColor, onAlpha }: { color: string; alpha: number; title: string; onColor: (v: string) => void; onAlpha: (a: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [hex, setHex] = useState(color);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(open, ref, () => setOpen(false));
+  const safe = HEX6.test(color) ? color : '#000000';
+  const pct = Math.round(alpha * 100);
+  return (
+    <div className="menu-wrap" ref={ref}>
+      <button
+        className={`tb-color tb-color-btn ${open ? 'active' : ''}`}
+        title={title}
+        aria-label={title}
+        aria-expanded={open}
+        onClick={() => {
+          setHex(color);
+          setOpen((o) => !o);
+        }}
+      >
+        <span className="tb-color-chip" style={{ background: color === 'transparent' ? CHECKER : `linear-gradient(${withAlpha(color, alpha)}, ${withAlpha(color, alpha)}), ${CHECKER}` }} />
+      </button>
+      {open && (
+        <div className="tb-pop fill-menu">
+          <div className="row gap">
+            <label className="fill-swatch" title="Pick a colour" style={{ background: `linear-gradient(${withAlpha(safe, alpha)}, ${withAlpha(safe, alpha)}), ${CHECKER}` }}>
+              <input type="color" value={safe} aria-label="Fill colour" onChange={(e) => { onColor(e.target.value); setHex(e.target.value); }} />
+            </label>
+            <label className="field grow">
+              <span>Hex</span>
+              <input
+                value={hex}
+                maxLength={7}
+                aria-label="Hex colour code"
+                onChange={(e) => {
+                  const v = e.target.value.startsWith('#') ? e.target.value : `#${e.target.value}`;
+                  setHex(v);
+                  if (HEX6.test(v)) onColor(v.toLowerCase());
+                }}
+              />
+            </label>
+          </div>
+          <label className="pop-slider">
+            <span>Transparency</span>
+            <input type="range" min={0} max={100} value={100 - pct} aria-label="Fill transparency" onChange={(e) => onAlpha((100 - Number(e.target.value)) / 100)} />
+            <span className="tb-num">{100 - pct}%</span>
+          </label>
+          <span className="muted small">Only the fill turns see-through; the border and text stay solid.</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function TextControls({ targets }: { targets: SlideElement[] }) {
   const editor = useActiveTextEditor((s) => s.editor);
@@ -117,12 +203,7 @@ function TextControls({ targets }: { targets: SlideElement[] }) {
 
   return (
     <>
-      <select className="tb-select font" value={style.fontFamily} title="Font" onChange={(e) => setStyle({ fontFamily: e.target.value })} style={{ fontFamily: style.fontFamily }}>
-        {!FONTS.includes(style.fontFamily) && <option>{style.fontFamily}</option>}
-        {FONTS.map((f) => (
-          <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>
-        ))}
-      </select>
+      <FontPicker value={style.fontFamily} onChange={(f) => setStyle({ fontFamily: f })} />
       <div className="tb-size">
         <button className="tb-btn" title="Decrease font size" onMouseDown={(e) => e.preventDefault()} onClick={() => setStyle({ fontSize: Math.max(6, style.fontSize - 2) }, 'font-size')}>
           <Icon name="minus" size={14} />
@@ -172,7 +253,13 @@ function ShapeControls({ shapes }: { shapes: ShapeElement[] }) {
     useEditor.getState().updateElements(ids, patch as Partial<SlideElement>, key);
   return (
     <>
-      <ColorInput value={s.fill} title="Fill color" onChange={(v) => upd({ fill: v }, 'fill')} />
+      <FillColorMenu
+        color={s.fill}
+        alpha={s.fillOpacity ?? 1}
+        title="Fill colour and transparency"
+        onColor={(v) => upd({ fill: v }, 'fill')}
+        onAlpha={(a) => upd({ fillOpacity: a >= 1 ? undefined : a }, 'fill-opacity')}
+      />
       <ColorInput value={s.strokeWidth > 0 ? s.stroke : 'transparent'} title="Border color" onChange={(v) => upd({ stroke: v, strokeWidth: s.strokeWidth || 4 }, 'stroke')}>
         <span className="tb-color-letter border">▢</span>
       </ColorInput>
@@ -217,6 +304,8 @@ function CommonControls({ selected }: { selected: SlideElement[] }) {
   return (
     <>
       <AnimateButton />
+      <PositionPopover />
+      <CopyStyleButton />
       <Sep />
       <label className="tb-opacity" title="Transparency">
         <span>Opacity</span>
@@ -259,8 +348,17 @@ function SlideToolbar() {
         onChange={(v) =>
           st.update(
             (d) => {
-              const s = d.slides.find((x) => x.id === slide.id);
-              if (s) s.background = { kind: 'solid', color: v };
+              const color = { kind: 'solid' as const, color: v };
+              if (slide.id.startsWith(MASTER_PREFIX)) {
+                const m = d.masters.find((x) => x.id === slide.id.slice(MASTER_PREFIX.length));
+                if (m) m.background = color;
+              } else if (slide.id.startsWith(LAYOUT_PREFIX)) {
+                const l = d.layouts.find((x) => x.id === slide.id.slice(LAYOUT_PREFIX.length));
+                if (l) l.background = color;
+              } else {
+                const s = d.slides.find((x) => x.id === slide.id);
+                if (s) s.background = color;
+              }
             },
             { key: 'bg-color' },
           )
@@ -268,6 +366,13 @@ function SlideToolbar() {
       >
         <span className="tb-label">Background</span>
       </ColorInput>
+      {isSurfaceId(slide.id) ? (
+        <>
+          <div className="tb-spacer" />
+          <span className="muted small">Editing the {slide.id.startsWith(MASTER_PREFIX) ? 'Slide Master' : 'layout'}: add a logo, footer or page number from the left panels</span>
+        </>
+      ) : (
+      <>
       <Sep />
       <label className="tb-label-select">
         <span className="tb-label">Layout</span>
@@ -281,6 +386,8 @@ function SlideToolbar() {
       <AnimateButton label="Animate & transitions" />
       <div className="tb-spacer" />
       <span className="muted small">Select an element to format it · double-click text to edit</span>
+      </>
+      )}
     </div>
   );
 }

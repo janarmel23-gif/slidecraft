@@ -142,6 +142,50 @@ export const TRANSITIONS: TransitionDef[] = [
   },
   { kind: 'cube', label: 'Cube', durationMs: 1000, directions: DIRS, build: cube },
   {
+    kind: 'diamond', label: 'Diamond', durationMs: 900,
+    build: () => ({
+      incoming: [
+        { clipPath: 'polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%)' },
+        { clipPath: 'polygon(50% -60%, 160% 50%, 50% 160%, -60% 50%)' },
+      ],
+      easing: EASE_IN_OUT,
+    }),
+  },
+  {
+    kind: 'spin', label: 'Spin', durationMs: 1000,
+    build: () => ({
+      incoming: [{ opacity: 0, transform: 'rotate(-180deg) scale(0.2)' }, { opacity: 1, transform: 'rotate(0deg) scale(1)' }],
+      outgoing: [{ opacity: 1, transform: 'rotate(0deg) scale(1)' }, { opacity: 0, transform: 'rotate(180deg) scale(0.2)' }],
+      easing: EASE_IN_OUT,
+    }),
+  },
+  {
+    kind: 'swirl', label: 'Swirl', durationMs: 1200,
+    build: () => ({
+      incoming: [
+        { opacity: 0, filter: 'blur(20px)', transform: 'rotate(25deg) scale(1.6)' },
+        { opacity: 1, filter: 'blur(0px)', transform: 'rotate(0deg) scale(1)' },
+      ],
+      outgoing: [{ opacity: 1, transform: 'rotate(0deg) scale(1)' }, { opacity: 0, transform: 'rotate(-25deg) scale(0.6)' }],
+      easing: EASE_OUT,
+    }),
+  },
+  {
+    kind: 'drop', label: 'Drop', durationMs: 1100,
+    build: () => ({
+      incoming: [
+        { offset: 0, transform: 'translate(0%, -100%)', easing: 'ease-in' },
+        { offset: 0.6, transform: 'translate(0%, 0%)', easing: 'ease-out' },
+        { offset: 0.78, transform: 'translate(0%, -6%)', easing: 'ease-in' },
+        { offset: 0.9, transform: 'translate(0%, 0%)', easing: 'ease-out' },
+        { offset: 0.95, transform: 'translate(0%, -1.5%)', easing: 'ease-in' },
+        { offset: 1, transform: 'translate(0%, 0%)' },
+      ],
+      outgoing: [{ filter: 'brightness(1)' }, { filter: 'brightness(0.5)' }],
+      easing: 'linear',
+    }),
+  },
+  {
     // Morph moves matching objects (see morph.ts); these frames only cross-fade the rest.
     kind: 'morph', label: 'Morph', durationMs: 1000,
     build: () => ({ outgoing: [{ opacity: 1 }, { opacity: 0 }], easing: EASE_IN_OUT }),

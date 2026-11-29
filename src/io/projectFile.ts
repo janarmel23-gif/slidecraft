@@ -11,7 +11,7 @@ interface ProjectFile {
   assets: { id: string; name: string; type: string; width?: number; height?: number; dataUrl: string }[];
 }
 
-function collectAssetIds(deck: Presentation): Set<string> {
+export function collectAssetIds(deck: Presentation): Set<string> {
   const ids = new Set<string>();
   const json = JSON.stringify(deck);
   const re = new RegExp(`"${ASSET_PREFIX}([A-Za-z0-9_-]+)"`, 'g');
@@ -19,7 +19,7 @@ function collectAssetIds(deck: Presentation): Set<string> {
   return ids;
 }
 
-const blobToDataUrl = (blob: Blob) =>
+export const blobToDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result as string);

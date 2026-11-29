@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import type { Presentation, Slide, SlideElement } from '../model/types';
 import { ElementView } from './ElementView';
+import { SlideNumberContext } from './objects';
 import { backgroundCss, resolveBackground } from './styles';
 import { useAssetUrl } from '../storage/assets';
 
@@ -10,7 +11,9 @@ export function SlideBackdrop({ deck, slide }: { deck: Presentation; slide: Slid
   const imageUrl = useAssetUrl(bg?.kind === 'image' ? bg.src : '');
   const layout = deck.layouts.find((l) => l.id === slide.layoutId);
   const master = deck.masters.find((m) => m.id === layout?.masterId) ?? deck.masters[0];
-  const decor: SlideElement[] = [...(master?.elements ?? []), ...(layout?.elements ?? [])];
+  // When the Slide Master itself is being edited, its elements are the editable ones.
+  const editingMaster = slide.id.startsWith('__master:');
+  const decor: SlideElement[] = editingMaster ? [] : [...(master?.elements ?? []), ...(layout?.elements ?? [])];
   return (
     <>
       <div className="sc-bg" style={backgroundCss(bg, imageUrl)} />
@@ -37,14 +40,17 @@ export const SlideView = memo(function SlideView({
   showPrompts?: boolean;
   children?: ReactNode;
 }) {
+  const index = deck.slides.findIndex((s) => s.id === slide.id);
   return (
-    <div className="sc-slide" style={{ width: deck.size.w, height: deck.size.h }}>
-      <SlideBackdrop deck={deck} slide={slide} />
-      {slide.elements.map((el) => (
-        <ElementView key={el.id} el={el} showPrompts={showPrompts} />
-      ))}
-      {children}
-    </div>
+    <SlideNumberContext.Provider value={{ index: Math.max(0, index), total: deck.slides.length }}>
+      <div className="sc-slide" style={{ width: deck.size.w, height: deck.size.h }}>
+        <SlideBackdrop deck={deck} slide={slide} />
+        {slide.elements.map((el) => (
+          <ElementView key={el.id} el={el} showPrompts={showPrompts} />
+        ))}
+        {children}
+      </div>
+    </SlideNumberContext.Provider>
   );
 });
 

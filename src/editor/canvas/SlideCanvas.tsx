@@ -9,6 +9,14 @@ import { textStyle } from '../../model/factories';
 import type { SlideElement } from '../../model/types';
 import { openContextMenu } from '../../ui/ContextMenu';
 import { addImageFiles } from '../imageImport';
+import { canChangeToFrame, changeToFrame, fillFrame, frameAt, removeFrame } from '../tools/frameActions';
+import { openExport } from '../../io/render/ExportDialog';
+import { openTool } from '../tools/Tools';
+import { removeSelectedBackgrounds } from '../../ai/bg/removeBackground';
+import { saveImageAsset, ASSET_PREFIX } from '../../storage/assets';
+import { SlideNumberContext } from '../../render/objects';
+import { DrawOverlay, useDraw } from '../draw/DrawTool';
+import { openChartEditor } from '../objects/ChartEditor';
 import { clickNumbers } from '../../animation/schedule';
 import type { Slide } from '../../model/types';
 
@@ -78,6 +86,14 @@ export function SlideCanvas() {
   const zoom = useEditor((s) => s.zoom);
   const fit = useEditor((s) => s.fit);
   const showAnimBadges = useEditor((s) => s.panel === 'animate');
+  const drawing = useEditor((s) => s.panel === 'draw');
+  useEffect(() => {
+    // Entering draw mode: clear the selection and start a fresh drawing.
+    if (drawing) {
+      useEditor.getState().select([]);
+      useDraw.setState({ sessionId: null });
+    }
+  }, [drawing]);
 
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const slideRef = useRef<HTMLDivElement>(null);
@@ -153,6 +169,16 @@ export function SlideCanvas() {
     [],
   );
 
+  const onTableCell = useCallback((id: string, r: number, c: number, html: string) => {
+    useEditor.getState().updateElements(
+      [id],
+      (el) => {
+        if (el.type === 'table' && el.rows[r]?.[c] && el.rows[r][c].html !== html) el.rows[r][c].html = html;
+      },
+      `table-${id}`,
+    );
+  }, []);
+
   // ---- Double-click to edit text (also adds text to shapes) ----
   const startEditing = useCallback(
     (el: SlideElement) => {
@@ -164,7 +190,8 @@ export function SlideCanvas() {
           style: textStyle(deck.theme, { align: 'center', verticalAlign: 'middle', color: '#ffffff' }),
         } as Partial<SlideElement>);
       }
-      if (el.type === 'text' || el.type === 'shape') st.setEditing(el.id);
+      if (el.type === 'text' || el.type === 'shape' || el.type === 'table') st.setEditing(el.id);
+      if (el.type === 'chart') openChartEditor(el.id);
     },
     [deck.theme],
   );
@@ -172,7 +199,18 @@ export function SlideCanvas() {
   const elementMenu = (e: React.MouseEvent, el: SlideElement) => {
     const st = useEditor.getState();
     if (!st.selectedIds.includes(el.id)) st.select([el.id]);
+    const selected = slide.elements.filter((x) => useEditor.getState().selectedIds.includes(x.id));
+    const images = selected.filter((x) => x.type === 'image' && x.src);
+    const frame = selected.length === 1 && el.type === 'image' && el.frame ? el : null;
     openContextMenu(e, [
+      ...(canChangeToFrame(selected) ? [{ label: 'Change to frame', onClick: () => void changeToFrame() }] : []),
+      ...(frame ? [{ label: 'Remove frame', onClick: () => removeFrame(frame.id) }] : []),
+      ...(images.length && images.length === selected.length
+        ? [{ label: images.length > 1 ? `Remove background (${images.length} images)` : 'Remove background', onClick: () => void removeSelectedBackgrounds() }]
+        : []),
+      { label: selected.length > 1 ? 'Download selection as image' : 'Download as image', onClick: () => openExport('png', { selection: true }) },
+      { label: 'Save to Brand Kit', onClick: () => openTool('saveBrand') },
+      'separator',
       { label: 'Copy', shortcut: 'Ctrl+C', onClick: st.copy },
       { label: 'Cut', shortcut: 'Ctrl+X', onClick: st.cut },
       { label: 'Paste', shortcut: 'Ctrl+V', onClick: st.paste, disabled: !hasClipboard() },
@@ -211,7 +249,17 @@ export function SlideCanvas() {
     if (!files.length || !slideRef.current) return;
     e.preventDefault();
     const r = slideRef.current.getBoundingClientRect();
-    void addImageFiles(files, { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale });
+    const at = { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
+    // Dropping a photo onto a frame fills the frame instead of adding a new picture.
+    const frame = frameAt(at);
+    if (frame) {
+      void saveImageAsset(files[0], files[0].name).then((rec) => {
+        void fillFrame(frame.id, `${ASSET_PREFIX}${rec.id}`, rec.width && rec.height ? { w: rec.width, h: rec.height } : undefined);
+        useEditor.getState().select([frame.id]);
+      });
+      return;
+    }
+    void addImageFiles(files, at);
   };
 
   const stageW = deck.size.w * scale;
@@ -232,6 +280,7 @@ export function SlideCanvas() {
             className="sc-slide sc-canvas-slide"
             style={{ width: deck.size.w, height: deck.size.h, transform: `scale(${scale})` }}
           >
+            <SlideNumberContext.Provider value={{ index: Math.max(0, deck.slides.findIndex((x) => x.id === slide.id)), total: deck.slides.length }}>
             <SlideBackdrop deck={deck} slide={slide} />
             {slide.elements.map((el) => (
               <ElementView
@@ -244,9 +293,13 @@ export function SlideCanvas() {
                   ) : undefined
                 }
                 onDoubleClick={() => startEditing(el)}
+                tableEditing={editingId === el.id && el.type === 'table'}
+                onTableCell={onTableCell}
               />
             ))}
+            </SlideNumberContext.Provider>
             {showAnimBadges && <AnimBadges slide={slide} scale={scale} />}
+            {drawing && <DrawOverlay scale={scale} width={deck.size.w} height={deck.size.h} />}
             <Moveable
               ref={moveableRef}
               target={targets}
@@ -327,6 +380,8 @@ export function SlideCanvas() {
             if (e.inputEvent.button === 2) return e.stop();
             if (
               target.closest('.ProseMirror') ||
+              target.closest('.sc-table-editing') ||
+              target.closest('.draw-overlay') ||
               moveableRef.current?.isMoveableElement(target) ||
               targets.some((t) => t === target || t.contains(target))
             ) {

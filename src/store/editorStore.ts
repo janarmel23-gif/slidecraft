@@ -11,8 +11,9 @@ import {
 import type { AnimationStep, Presentation, Slide, SlideElement } from '../model/types';
 import { DEFAULT_LAYOUT_ID, TITLE_LAYOUT_ID } from '../model/layouts';
 
-export type ViewMode = 'normal' | 'sorter';
-export type PanelTab = 'design' | 'elements' | 'text' | 'uploads' | 'animate';
+export type ViewMode = 'normal' | 'sorter' | 'outline' | 'master';
+export type PresentMode = 'normal' | 'presenter' | 'autoplay' | 'record' | 'rehearse';
+export type PanelTab = 'design' | 'elements' | 'text' | 'photos' | 'uploads' | 'draw' | 'classroom' | 'ai' | 'animate';
 
 export interface EditorState {
   deck: Presentation | null;
@@ -25,7 +26,9 @@ export interface EditorState {
   /** Open left-panel tab (null = collapsed). */
   panel: PanelTab | null;
   /** Slide show in progress, starting at this slide index. */
-  presenting: { from: number } | null;
+  presenting: { from: number; mode: PresentMode; autoplayMs?: number } | null;
+  /** Seconds spent on each slide in the last rehearsal, waiting to be saved as timings. */
+  rehearsal: Record<string, number> | null;
   canUndo: boolean;
   canRedo: boolean;
 
@@ -41,7 +44,7 @@ export interface EditorState {
   setView(view: ViewMode): void;
   setPanel(panel: PanelTab | null): void;
   /** Start the slide show from the first slide, or from the current one. */
-  present(fromCurrent?: boolean): void;
+  present(fromCurrent?: boolean, mode?: PresentMode, autoplayMs?: number): void;
   stopPresenting(): void;
 
   // Slides
@@ -66,6 +69,8 @@ export interface EditorState {
     key?: string,
   ): void;
   deleteSelected(): void;
+  /** Swap `ids` for one element, placed where the element with the same id (or the first id) was. One undo step. */
+  replaceElements(ids: string[], replacement: SlideElement): void;
   duplicateSelected(): void;
   nudge(dx: number, dy: number): void;
   reorder(dir: 'forward' | 'backward' | 'front' | 'back'): void;
@@ -89,12 +94,50 @@ function pruneTimelines(d: Draft<Presentation>) {
   }
 }
 let pasteCount = 0;
+let lastSlideId: string | null = null;
+
+// ------------------------------------------------------------------ Slide Master editing
+/**
+ * In Slide Master view the canvas edits a master or a layout instead of a slide. They are
+ * presented to the editor as a "surface": a slide-shaped view whose elements ARE the master's
+ * (or layout's) decorations, so every tool works on them unchanged.
+ */
+export const MASTER_PREFIX = '__master:';
+export const LAYOUT_PREFIX = '__layout:';
+export const isSurfaceId = (id: string | null | undefined) => !!id && (id.startsWith(MASTER_PREFIX) || id.startsWith(LAYOUT_PREFIX));
+const surfaceCache = new WeakMap<object, Slide>();
+export function surface(deck: Presentation, id: string): Slide | undefined {
+  const isMaster = id.startsWith(MASTER_PREFIX);
+  const src = isMaster ? deck.masters.find((m) => m.id === id.slice(MASTER_PREFIX.length)) : deck.layouts.find((l) => l.id === id.slice(LAYOUT_PREFIX.length));
+  if (!src) return undefined;
+  const hit = surfaceCache.get(src);
+  if (hit) return hit;
+  const view: Slide = {
+    id,
+    // A layout surface shows its master underneath; a master surface shows nothing extra.
+    layoutId: isMaster ? '__none' : '__master-only',
+    elements: src.elements,
+    background: src.background,
+    timeline: [],
+    notes: '',
+    transition: { kind: 'none', durationMs: 0 },
+    advance: { onClick: true },
+  } as Slide;
+  surfaceCache.set(src, view);
+  return view;
+}
 
 export function getCurrentSlide(s: Pick<EditorState, 'deck' | 'currentSlideId'>): Slide | undefined {
+  if (s.deck && isSurfaceId(s.currentSlideId)) return surface(s.deck, s.currentSlideId!) ?? s.deck.slides[0];
   return s.deck?.slides.find((sl) => sl.id === s.currentSlideId) ?? s.deck?.slides[0];
 }
 
 function slideDraft(d: Draft<Presentation>, id: string | null): Draft<Slide> | undefined {
+  if (id && isSurfaceId(id)) {
+    const src = id.startsWith(MASTER_PREFIX) ? d.masters.find((m) => m.id === id.slice(MASTER_PREFIX.length)) : d.layouts.find((l) => l.id === id.slice(LAYOUT_PREFIX.length));
+    // Masters and layouts have no animation timeline; give tools an empty one to read.
+    if (src) return Object.assign(Object.create(null), { get elements() { return src.elements; }, set elements(v) { src.elements = v; }, get background() { return src.background; }, set background(v) { src.background = v as never; }, timeline: [], notes: '' }) as Draft<Slide>;
+  }
   return d.slides.find((s) => s.id === id) ?? d.slides[0];
 }
 
@@ -104,6 +147,7 @@ export const useEditor = create<EditorState>((set, get) => {
     const { currentSlideId, selectedIds, editingId, deck: prevDeck } = get();
     const prevIndex = prevDeck?.slides.findIndex((s) => s.id === currentSlideId) ?? 0;
     const slide =
+      (isSurfaceId(currentSlideId) ? surface(deck, currentSlideId!) : undefined) ??
       deck.slides.find((s) => s.id === currentSlideId) ??
       deck.slides[Math.min(Math.max(prevIndex, 0), deck.slides.length - 1)];
     const ids = new Set(slide?.elements.map((e) => e.id));
@@ -127,6 +171,7 @@ export const useEditor = create<EditorState>((set, get) => {
     view: 'normal',
     panel: 'elements',
     presenting: null,
+    rehearsal: null,
     canUndo: false,
     canRedo: false,
 
@@ -183,18 +228,25 @@ export const useEditor = create<EditorState>((set, get) => {
       set({ zoom: Math.min(4, Math.max(0.1, zoom)), fit });
     },
     setView(view) {
-      set({ view });
+      const { deck, currentSlideId, view: prev } = get();
+      if (view === 'master' && deck) {
+        lastSlideId = isSurfaceId(currentSlideId) ? lastSlideId : currentSlideId;
+        set({ view, currentSlideId: MASTER_PREFIX + deck.masters[0].id, selectedIds: [], editingId: null });
+      } else if (prev === 'master') {
+        const back = deck?.slides.find((s) => s.id === lastSlideId) ?? deck?.slides[0];
+        set({ view, currentSlideId: back?.id ?? null, selectedIds: [], editingId: null });
+      } else set({ view });
     },
     setPanel(panel) {
       set({ panel });
     },
-    present(fromCurrent = false) {
+    present(fromCurrent = false, mode = 'normal', autoplayMs) {
       const { deck, currentSlideId } = get();
       if (!deck) return;
       const from = fromCurrent
         ? Math.max(0, deck.slides.findIndex((s) => s.id === currentSlideId))
         : 0;
-      set({ presenting: { from }, editingId: null });
+      set({ presenting: { from, mode, ...(autoplayMs ? { autoplayMs } : {}) }, editingId: null });
     },
     stopPresenting() {
       set({ presenting: null });
@@ -335,7 +387,14 @@ export const useEditor = create<EditorState>((set, get) => {
     addElement(el) {
       const { currentSlideId } = get();
       get().update((d) => {
-        slideDraft(d, currentSlideId)?.elements.push(el as Draft<SlideElement>);
+        const slide = slideDraft(d, currentSlideId);
+        if (!slide) return;
+        // New objects never land exactly on top of each other: cascade them down-right.
+        const step = Math.round(d.size.w / 64);
+        let n = 0;
+        while (n < 12 && slide.elements.some((e) => Math.abs(e.x - (el.x + n * step)) < 2 && Math.abs(e.y - (el.y + n * step)) < 2)) n++;
+        const placed = n ? { ...el, x: Math.min(el.x + n * step, d.size.w - el.w), y: Math.min(el.y + n * step, d.size.h - el.h) } : el;
+        slide.elements.push(placed as Draft<SlideElement>);
       });
       set({ selectedIds: [el.id], editingId: null });
     },
@@ -353,6 +412,21 @@ export const useEditor = create<EditorState>((set, get) => {
         },
         { key },
       );
+    },
+    replaceElements(ids, replacement) {
+      const { currentSlideId } = get();
+      get().update((d) => {
+        const slide = slideDraft(d, currentSlideId);
+        if (!slide) return;
+        const keep = slide.elements.findIndex((e) => e.id === replacement.id);
+        const at = keep >= 0 ? keep : slide.elements.findIndex((e) => ids.includes(e.id));
+        const before = slide.elements.slice(0, Math.max(0, at)).filter((e) => !ids.includes(e.id)).length;
+        slide.elements = slide.elements.filter((e) => !ids.includes(e.id) && e.id !== replacement.id);
+        slide.elements.splice(before, 0, replacement as Draft<SlideElement>);
+        // Animations of removed elements go too; the replacement keeps its own (same id).
+        if (slide.timeline.length) slide.timeline = slide.timeline.filter((t) => t.elementId === replacement.id || !ids.includes(t.elementId));
+      });
+      set({ selectedIds: [replacement.id], editingId: null });
     },
     deleteSelected() {
       const { selectedIds, currentSlideId } = get();

@@ -13,7 +13,11 @@ export type DecorKind =
   | 'halfCircle'
   | 'stripe'
   | 'dots'
-  | 'arcs';
+  | 'arcs'
+  | 'woodFrame'
+  | 'stars'
+  | 'margin'
+  | 'holes';
 
 /** A complete look: palette, fonts, backgrounds, decorations and default motion. */
 export interface DesignStyle {
@@ -55,6 +59,64 @@ const theme = (
 ): Theme => ({ id, name, colors: c, fonts: { heading, body } });
 
 export const STYLES: DesignStyle[] = [
+  // ---- Classroom styles ----
+  {
+    id: 'chalkboard', name: 'Chalkboard',
+    theme: theme('chalkboard', 'Chalkboard', { background: '#23412f', text: '#e8efe9', heading: '#ffffff', accent1: '#fde68a', accent2: '#93c5fd', accent3: '#f9a8d4', accent4: '#86efac' }, 'Caveat', 'Patrick Hand'),
+    coverBg: grad(160, '#1d3727', '#2c5240'), contentBg: grad(160, '#213d2c', '#28493a'), sectionBg: grad(160, '#1d3727', '#335c48'),
+    coverText: '#ffffff', coverSub: '#fde68a', card: '#2f5543', cardText: '#f8fafc', muted: '#bcd0c3',
+    coverDecor: ['woodFrame', 'stars'], contentDecor: ['woodFrame'], coverAlign: 'center', entrance: 'writeOn', transition: 'dissolve',
+  },
+  {
+    id: 'notebook', name: 'Notebook',
+    theme: theme('notebook', 'Notebook', { background: '#fffdf7', text: '#1e293b', heading: '#1e3a8a', accent1: '#2563eb', accent2: '#ef4444', accent3: '#f59e0b', accent4: '#10b981' }, 'Patrick Hand', 'Inter'),
+    coverBg: { kind: 'pattern', pattern: 'lines', fg: '#c7d7f5', bg: '#fffdf7' }, contentBg: { kind: 'pattern', pattern: 'lines', fg: '#d6e2f8', bg: '#fffdf7' }, sectionBg: solid('#dbeafe'),
+    coverText: '#1e3a8a', coverSub: '#ef4444', card: '#fef9c3', cardText: '#1e293b', muted: '#64748b',
+    coverDecor: ['margin', 'holes'], contentDecor: ['margin'], coverAlign: 'left', entrance: 'wordByWord', transition: 'uncover',
+  },
+  {
+    id: 'crayon', name: 'Crayon Fun',
+    theme: theme('crayon', 'Crayon Fun', { background: '#fffbea', text: '#1f2937', heading: '#1d4ed8', accent1: '#ef4444', accent2: '#3b82f6', accent3: '#f59e0b', accent4: '#22c55e' }, 'Fredoka', 'Fredoka'),
+    coverBg: grad(135, '#fde68a', '#fbcfe8'), contentBg: solid('#fffbea'), sectionBg: grad(135, '#bfdbfe', '#c7f9cc'),
+    coverText: '#1d4ed8', coverSub: '#db2777', card: '#ffffff', cardText: '#1f2937', muted: '#6b7280',
+    coverDecor: ['stars', 'blobs'], contentDecor: ['stars'], coverAlign: 'center', entrance: 'elastic', transition: 'drop',
+  },
+  {
+    id: 'rainbow', name: 'Rainbow Kids',
+    theme: theme('rainbow', 'Rainbow Kids', { background: '#ffffff', text: '#27272a', heading: '#7c3aed', accent1: '#f43f5e', accent2: '#0ea5e9', accent3: '#f59e0b', accent4: '#22c55e' }, 'Fredoka', 'Fredoka'),
+    coverBg: grad(120, '#fecaca', '#fde68a', '#bbf7d0'), contentBg: solid('#ffffff'), sectionBg: grad(120, '#bae6fd', '#e9d5ff'),
+    coverText: '#6d28d9', coverSub: '#db2777', card: '#f0f9ff', cardText: '#27272a', muted: '#71717a',
+    coverDecor: ['stars', 'dots'], contentDecor: ['topbar', 'stars'], coverAlign: 'center', entrance: 'jackInBox', transition: 'drop',
+  },
+  {
+    id: 'campus', name: 'Campus',
+    theme: theme('campus', 'Campus', { background: '#ffffff', text: '#1f2937', heading: '#0f1f3d', accent1: '#1e3a8a', accent2: '#b8860b', accent3: '#64748b', accent4: '#0e7490' }, 'Lora', 'Inter'),
+    coverBg: solid('#0f1f3d'), contentBg: solid('#fbfaf7'), sectionBg: solid('#1e3a8a'),
+    coverText: '#ffffff', coverSub: '#e5c07b', card: '#ffffff', cardText: '#0f1f3d', muted: '#64748b',
+    coverDecor: ['frame', 'stripe'], contentDecor: ['sidebar'], coverAlign: 'left', entrance: 'rise', transition: 'fade',
+  },
+  {
+    id: 'pastel', name: 'Playful Pastel',
+    theme: theme('pastel', 'Playful Pastel', { background: '#fffaf5', text: '#3f3f46', heading: '#7c3aed', accent1: '#fb7185', accent2: '#60a5fa', accent3: '#fbbf24', accent4: '#4ade80' }, 'Fredoka', 'Fredoka'),
+    coverBg: grad(150, '#fce7f3', '#e0f2fe', '#fef9c3'), contentBg: solid('#fffaf5'), sectionBg: grad(150, '#ede9fe', '#dcfce7'),
+    coverText: '#7c3aed', coverSub: '#ec4899', card: '#ffffff', cardText: '#3f3f46', muted: '#71717a',
+    coverDecor: ['blobs', 'stars'], contentDecor: ['blobs'], coverAlign: 'center', entrance: 'pop', transition: 'fade',
+  },
+  {
+    id: 'graphPaper', name: 'Graph Paper',
+    theme: theme('graphPaper', 'Graph Paper', { background: '#ffffff', text: '#1e293b', heading: '#0f172a', accent1: '#2563eb', accent2: '#f97316', accent3: '#16a34a', accent4: '#9333ea' }, 'Patrick Hand', 'Inter'),
+    coverBg: { kind: 'pattern', pattern: 'grid', fg: '#dbe7fb', bg: '#ffffff' }, contentBg: { kind: 'pattern', pattern: 'grid', fg: '#e8effc', bg: '#ffffff' }, sectionBg: solid('#2563eb'),
+    coverText: '#0f172a', coverSub: '#2563eb', card: '#ffffff', cardText: '#1e293b', muted: '#64748b',
+    coverDecor: ['triangles'], contentDecor: ['topbar'], coverAlign: 'left', entrance: 'rise', transition: 'push',
+  },
+  {
+    id: 'storybook', name: 'Storybook',
+    theme: theme('storybook', 'Storybook', { background: '#fdf8f0', text: '#3b2f2f', heading: '#5b1a1a', accent1: '#9f1239', accent2: '#b45309', accent3: '#0f766e', accent4: '#6d28d9' }, 'Playfair Display', 'Lora'),
+    coverBg: solid('#5b1a1a'), contentBg: solid('#fdf8f0'), sectionBg: solid('#9f1239'),
+    coverText: '#fdf8f0', coverSub: '#fcd34d', card: '#ffffff', cardText: '#3b2f2f', muted: '#7c6a5f',
+    coverDecor: ['frame', 'halfCircle'], contentDecor: ['frame'], coverAlign: 'center', entrance: 'drift', transition: 'uncover',
+  },
+  // ---- General styles ----
   {
     id: 'aurora', name: 'Aurora',
     theme: theme('aurora', 'Aurora', { background: '#ffffff', text: '#334155', heading: '#1e1b4b', accent1: '#7c3aed', accent2: '#06b6d4', accent3: '#f472b6', accent4: '#facc15' }, 'Montserrat', 'Inter'),
@@ -214,6 +276,35 @@ export function decorate(kinds: DecorKind[], s: DesignStyle, W: number, H: numbe
         for (let r = 0; r < 3; r++)
           for (let col = 0; col < 4; col++)
             out.push(shape('ellipse', 'Dot', W * 0.86 + col * m * 0.035, H * 0.07 + r * m * 0.035, m * 0.012, m * 0.012, soft, { opacity: 0.5 }));
+        break;
+      case 'woodFrame': {
+        const t = m * 0.028;
+        const wood = '#8b5a2b';
+        out.push(shape('rect', 'Frame top', 0, 0, W, t, wood));
+        out.push(shape('rect', 'Frame bottom', 0, H - t * 1.6, W, t * 1.6, wood));
+        out.push(shape('rect', 'Frame left', 0, 0, t, H, wood));
+        out.push(shape('rect', 'Frame right', W - t, 0, t, H, wood));
+        out.push(shape('roundRect', 'Chalk', W * 0.8, H - t * 1.9, W * 0.05, t * 0.5, '#f8fafc'));
+        out.push(shape('roundRect', 'Chalk', W * 0.86, H - t * 1.9, W * 0.035, t * 0.5, '#fde68a'));
+        break;
+      }
+      case 'stars': {
+        const spots: [number, number, number, string][] = [
+          [0.06, 0.1, 0.07, c.accent3],
+          [0.88, 0.14, 0.05, c.accent2],
+          [0.92, 0.78, 0.07, c.accent1],
+          [0.1, 0.8, 0.045, c.accent4],
+        ];
+        for (const [fx, fy, fs, col] of spots)
+          out.push(shape('star5', 'Star', W * fx, H * fy, m * fs, m * fs, col, { opacity: 0.9, rotation: fx * 90 }));
+        break;
+      }
+      case 'margin':
+        out.push(shape('rect', 'Margin line', W * 0.07, 0, Math.max(2, m * 0.003), H, '#f87171', { opacity: 0.8 }));
+        break;
+      case 'holes':
+        for (const fy of [0.2, 0.5, 0.8])
+          out.push(shape('ellipse', 'Punch hole', W * 0.022, H * fy, m * 0.035, m * 0.035, '#e2e8f0', { stroke: '#cbd5e1', strokeWidth: 2 }));
         break;
       case 'arcs':
         out.push(shape('ellipse', 'Arc', W - m * 0.3, H - m * 0.3, m * 0.6, m * 0.6, 'transparent', { stroke: dark ? '#ffffff' : c.accent1, strokeWidth: 3, opacity: 0.35 }));

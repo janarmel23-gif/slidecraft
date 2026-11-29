@@ -3,7 +3,9 @@ import { useEditor } from '../../store/editorStore';
 import { duplicateSlide } from '../../model/factories';
 import type { Slide } from '../../model/types';
 import { generateDeck } from '../../templates/generator';
-import type { TemplateEntry } from '../../templates/gallery';
+import { defaultLevel, type TemplateEntry } from '../../templates/gallery';
+import { buildDesign } from '../../templates/designs/catalog';
+import type { LevelId } from '../../templates/levels';
 import { TemplateGallery } from '../../templates/ui/TemplateGallery';
 import { GenerateDialog } from '../../templates/ui/TemplateDialogs';
 import { SlideThumb } from '../../render/SlideView';
@@ -23,10 +25,16 @@ function insertSlides(slides: Slide[]) {
 /** Design tab: browse templates and drop their slides into the current deck. */
 export function TemplateSlides() {
   const size = useEditor((s) => s.deck!.size);
-  const [picked, setPicked] = useState<TemplateEntry | null>(null);
+  const [picked, setPicked] = useState<(TemplateEntry & { level?: LevelId }) | null>(null);
   const [generating, setGenerating] = useState(false);
   const deck = useMemo(
-    () => (picked ? generateDeck({ blueprintId: picked.blueprintId, styleId: picked.styleId, size, animate: true }) : null),
+    () =>
+      picked
+        ? picked.designId
+          ? // Design layouts are fractional, so they are rebuilt at this deck's size.
+            buildDesign(picked.designId, picked.styleId, { size, animate: true })
+          : generateDeck({ blueprintId: picked.blueprintId, styleId: picked.styleId, size, animate: true, level: picked.level ?? defaultLevel(picked.blueprintId) })
+        : null,
     [picked, size],
   );
 
@@ -59,7 +67,7 @@ export function TemplateSlides() {
           </button>
         </>
       ) : (
-        <TemplateGallery compact onPick={setPicked} />
+        <TemplateGallery compact onPick={(t, level) => setPicked({ ...t, level })} />
       )}
       {generating && <GenerateDialog onClose={() => setGenerating(false)} />}
     </>

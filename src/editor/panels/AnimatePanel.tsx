@@ -3,6 +3,7 @@ import { getCurrentSlide, useEditor } from '../../store/editorStore';
 import {
   EFFECTS,
   effectsOfType,
+  writingEffects,
   getEffect,
   TYPE_LABELS,
   type EffectDef,
@@ -13,6 +14,7 @@ import {
   clearSlideAnimations,
   copyTransitionToAll,
   removeElementEffect,
+  removeStep,
   setAdvance,
   setElementEffect,
   setTransition,
@@ -22,6 +24,7 @@ import { previewSlide, previewSteps, stopPreview, usePreview } from '../../anima
 import type { AnimationStep, AnimationType, Direction } from '../../model/types';
 import { Icon, type IconName } from '../../ui/Icon';
 import { AnimationPane } from './AnimationPane';
+import { spawnBurst } from '../../animation/particles';
 
 const TYPES: AnimationType[] = ['entrance', 'emphasis', 'exit', 'motionPath'];
 const DIR_ICON: Record<Direction, IconName> = { left: 'arrowRight', right: 'arrowLeft', up: 'arrowDown', down: 'arrowUp' };
@@ -79,22 +82,59 @@ const demoCtx = (def: EffectDef) => ({
 /** A tile whose little card plays the effect while hovered. */
 function EffectTile({ def, active, onPick }: { def: EffectDef; active: boolean; onPick: () => void }) {
   const demo = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLSpanElement>(null);
   const anim = useRef<Animation | null>(null);
+  const bursts = useRef<{ timer?: ReturnType<typeof setInterval>; nodes: HTMLElement[] }>({ nodes: [] });
+  const writing = useRef<{ timer?: ReturnType<typeof setInterval>; cleanup?: () => void; anims: Animation[] }>({ anims: [] });
   const start = () => {
     if (!demo.current?.animate) return;
+    const duration = Math.min(def.durationMs, 1600);
+    if (def.custom) {
+      // Writing effects run their real per-letter / stroke animation on the tile, on a loop.
+      const play = () => {
+        writing.current.anims.forEach((a) => a.cancel());
+        writing.current.cleanup?.();
+        const run = def.custom!({ layer: demo.current!, ctx: demoCtx(def), delay: 0, duration });
+        writing.current.anims = run?.animations ?? [];
+        writing.current.cleanup = run?.cleanup;
+      };
+      play();
+      writing.current.timer = setInterval(play, duration + 900);
+      return;
+    }
     const { keyframes, easing } = def.build(demoCtx(def));
-    anim.current = demo.current.animate(keyframes, {
-      duration: Math.min(def.durationMs, 1600),
-      easing,
-      iterations: Infinity,
-      endDelay: 500,
-      fill: 'both',
-    });
+    anim.current = demo.current.animate(keyframes, { duration, easing, iterations: Infinity, endDelay: 500, fill: 'both' });
+    if (def.burst && stage.current) {
+      const fire = () => {
+        const r = stage.current!;
+        const b = spawnBurst({ root: r, kind: def.burst!, center: { x: r.clientWidth / 2, y: r.clientHeight / 2 }, size: { w: 44, h: 30 }, slide: { w: 300, h: 170 }, delayMs: 0, durationMs: 1100 });
+        bursts.current.nodes.push(...b.nodes);
+      };
+      fire();
+      bursts.current.timer = setInterval(fire, duration + 500);
+    }
   };
   const stop = () => {
     anim.current?.cancel();
     anim.current = null;
+    clearInterval(bursts.current.timer);
+    bursts.current.nodes.forEach((n) => n.remove());
+    bursts.current = { nodes: [] };
+    clearInterval(writing.current.timer);
+    writing.current.anims.forEach((a) => a.cancel());
+    writing.current.cleanup?.();
+    writing.current = { anims: [] };
   };
+  const demoContent =
+    def.id === 'drawIn' ? (
+      <svg viewBox="0 0 100 100" width="34" height="34" overflow="visible">
+        <path d="M50 4L62 38H97L69 59L80 94L50 72L20 94L31 59L3 38H38Z" fill="#8b5cf6" stroke="#4c1d95" strokeWidth="5" strokeLinejoin="round" />
+      </svg>
+    ) : def.group === 'writing' ? (
+      <span className="sc-text">Write it</span>
+    ) : (
+      'Aa'
+    );
   return (
     <button
       className={`fx-tile ${active ? 'active' : ''} fx-${def.type}`}
@@ -105,10 +145,11 @@ function EffectTile({ def, active, onPick }: { def: EffectDef; active: boolean; 
       onClick={onPick}
       aria-pressed={active}
     >
-      <span className={`fx-stage ${def.type === 'motionPath' ? 'motion' : ''}`}>
-        <span ref={demo} className="fx-demo">
-          Aa
+      <span ref={stage} className={`fx-stage ${def.type === 'motionPath' ? 'motion' : ''}`}>
+        <span ref={demo} className={`fx-demo ${def.group === 'writing' ? 'writing' : ''}`}>
+          {demoContent}
         </span>
+        {def.wow && <span className="fx-wow" title="Wow effect">✨</span>}
       </span>
       <span className="fx-label">{def.label}</span>
     </button>
@@ -127,11 +168,18 @@ function NoneTile({ active, onPick }: { active: boolean; onPick: () => void }) {
 }
 
 // ---------------------------------------------------------------- Element animations
+type Tab = AnimationType | 'writing';
+const isWriting = (s: AnimationStep) => getEffect(s.effect)?.group === 'writing';
+
 function ElementAnimations({ ids, label, timeline }: { ids: string[]; label: string; timeline: AnimationStep[] }) {
-  const [type, setType] = useState<AnimationType>('entrance');
-  const steps = timeline.filter((s) => ids.includes(s.elementId) && s.type === type);
+  const [type, setType] = useState<Tab>('entrance');
+  const mine = timeline.filter((s) => ids.includes(s.elementId));
+  const steps = type === 'writing' ? mine.filter(isWriting) : mine.filter((s) => s.type === type && !isWriting(s));
   const current = steps[0];
-  const counts = Object.fromEntries(TYPES.map((t) => [t, timeline.some((s) => ids.includes(s.elementId) && s.type === t)]));
+  const counts: Record<string, boolean> = Object.fromEntries(TYPES.map((t) => [t, mine.some((s) => s.type === t && !isWriting(s))]));
+  counts.writing = mine.some(isWriting);
+  const options = type === 'writing' ? writingEffects() : effectsOfType(type);
+  const clear = () => (type === 'writing' ? steps.forEach((s) => removeStep(s.id)) : removeElementEffect(ids, type));
 
   const pick = (def: EffectDef) => {
     setElementEffect(ids, def.id);
@@ -153,10 +201,14 @@ function ElementAnimations({ ids, label, timeline }: { ids: string[]; label: str
             {counts[t] && <span className={`dot fx-${t}`} />}
           </button>
         ))}
+        <button role="tab" aria-selected={type === 'writing'} className={type === 'writing' ? 'active' : ''} onClick={() => setType('writing')} title="Handwriting, typewriter, highlighter, draw">
+          ✍️ Write
+          {counts.writing && <span className="dot fx-entrance" />}
+        </button>
       </div>
       <div className="fx-grid">
-        <NoneTile active={!current} onPick={() => removeElementEffect(ids, type)} />
-        {effectsOfType(type).map((def) => (
+        <NoneTile active={!current} onPick={clear} />
+        {options.map((def) => (
           <EffectTile key={def.id} def={def} active={current?.effect === def.id} onPick={() => pick(def)} />
         ))}
       </div>

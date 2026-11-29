@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useEditor } from '../store/editorStore';
 import { SlideView } from '../render/SlideView';
+import { InteractiveContext } from '../render/widgets';
 import { SlidePlayer } from '../animation/player';
 import { getTransition } from '../animation/transitions';
 import { runMorph } from '../animation/morph';
 import { stopPreview } from '../animation/editorPreview';
 import { Icon } from '../ui/Icon';
+import { isRecording, stopRecording } from './recorder';
 
 type Nav = 'forward' | 'back' | 'jump';
 
@@ -17,6 +19,12 @@ type Nav = 'forward' | 'back' | 'jump';
 export function SlideShow() {
   const deck = useEditor((s) => s.deck)!;
   const from = useEditor((s) => s.presenting?.from ?? 0);
+  const mode = useEditor((s) => s.presenting?.mode ?? 'normal');
+  const autoplayMs = useEditor((s) => (s.presenting?.mode === 'autoplay' ? s.presenting.autoplayMs ?? 5000 : undefined));
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [countdown, setCountdown] = useState<{ endsAt: number; total: number } | null>(null);
+  const [timerMenu, setTimerMenu] = useState(false);
   const slides = useMemo(() => deck.slides.filter((s) => !s.hidden), [deck.slides]);
 
   const initial = useMemo(() => {
@@ -27,6 +35,17 @@ export function SlideShow() {
   }, []);
 
   const [index, setIndex] = useState(initial);
+  // Rehearse timings: milliseconds spent on each slide.
+  const spent = useRef<Record<string, number>>({});
+  const slideStart = useRef(Date.now());
+  useEffect(() => {
+    if (mode !== 'rehearse') return;
+    slideStart.current = Date.now();
+    const id = slides[index]?.id;
+    return () => {
+      if (id) spent.current[id] = (spent.current[id] ?? 0) + (Date.now() - slideStart.current);
+    };
+  }, [index, mode, slides]);
   const [prevIndex, setPrevIndex] = useState<number | null>(null);
   const [ended, setEnded] = useState(false);
   const [blank, setBlank] = useState<'black' | 'white' | null>(null);
@@ -51,13 +70,23 @@ export function SlideShow() {
     const st = useEditor.getState();
     const shown = slides[Math.min(index, slides.length - 1)];
     if (shown) st.setCurrentSlide(shown.id);
+    if (isRecording()) void stopRecording(`${deck.title.replace(/[/:*?"<>|]+/g, '') || 'presentation'}.webm`);
+    if (mode === 'rehearse') {
+      const id = slides[index]?.id;
+      if (id) spent.current[id] = (spent.current[id] ?? 0) + (Date.now() - slideStart.current);
+      slideStart.current = Date.now();
+      useEditor.setState({ rehearsal: Object.fromEntries(Object.entries(spent.current).map(([k, v]) => [k, Math.max(1, Math.round(v / 1000))])) });
+    }
     st.stopPresenting();
-  }, [slides, index]);
+  }, [slides, index, mode]);
 
   const goTo = useCallback(
     (i: number, how: Nav) => {
       clearTimeout(advanceTimer.current);
-      if (i >= slides.length) return setEnded(true);
+      if (i >= slides.length) {
+        if (autoplayMs) i = 0; // autoplay loops
+        else return setEnded(true);
+      }
       if (i < 0) return;
       transition.current.forEach((a) => a.finish());
       nav.current = how;
@@ -65,21 +94,32 @@ export function SlideShow() {
       setPrevIndex(how === 'forward' ? index : null);
       setIndex(i);
     },
-    [slides.length, index],
+    [slides.length, index, autoplayMs],
   );
 
+  const scheduleRef = useRef<(token: number) => void>(() => undefined);
   const scheduleAdvance = useCallback(
     (token: number) => {
       const p = player.current;
-      const after = slide?.advance.afterMs;
-      if (after == null || !p || p.hasNext) return;
+      if (!p) return;
+      if (autoplayMs && p.hasNext) {
+        // Autoplay also runs the click animations, one group after another.
+        clearTimeout(advanceTimer.current);
+        advanceTimer.current = setTimeout(() => {
+          if (runToken.current === token) void p.playNext().then(() => runToken.current === token && scheduleRef.current(token));
+        }, 700);
+        return;
+      }
+      const after = autoplayMs ?? slide?.advance.afterMs;
+      if (after == null || p.hasNext) return;
       clearTimeout(advanceTimer.current);
       advanceTimer.current = setTimeout(() => {
         if (runToken.current === token) goTo(index + 1, 'forward');
       }, after);
     },
-    [slide, goTo, index],
+    [slide, goTo, index, autoplayMs],
   );
+  scheduleRef.current = scheduleAdvance;
 
   const next = useCallback(() => {
     if (blank) return setBlank(null);
@@ -152,6 +192,48 @@ export function SlideShow() {
   const api = useRef({ next, back, exit, goTo, setBlank, count: slides.length });
   api.current = { next, back, exit, goTo, setBlank, count: slides.length };
 
+  // ---- Presenter view sync (second window) ----
+  const channel = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel(`slidecraft-present-${deck.id}`);
+    channel.current = ch;
+    ch.onmessage = (e: MessageEvent) => {
+      const m = e.data as { type: string; cmd?: string; index?: number };
+      if (m.type !== 'cmd') return;
+      const a = api.current;
+      if (m.cmd === 'next') a.next();
+      if (m.cmd === 'prev') a.back();
+      if (m.cmd === 'black') a.setBlank((b) => (b ? null : 'black'));
+      if (m.cmd === 'end') a.exit();
+      if (m.cmd === 'goto' && m.index != null) a.goTo(m.index, 'jump');
+      if (m.cmd === 'hello') ch.postMessage({ type: 'state', slideId: slidesRef.current[indexRef.current]?.id, index: indexRef.current, startedAt });
+    };
+    return () => {
+      ch.postMessage({ type: 'ended' });
+      ch.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deck.id]);
+  const slidesRef = useRef(slides);
+  slidesRef.current = slides;
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  useEffect(() => {
+    channel.current?.postMessage({ type: 'state', slideId: slides[index]?.id, index, startedAt });
+  }, [index, slides, startedAt]);
+
+  // ---- Clock for the elapsed timer and the classroom countdown ----
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  const mmss = (ms: number) => {
+    const sec = Math.max(0, Math.round(ms / 1000));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  };
+  const left = countdown ? countdown.endsAt - now : 0;
+
   useEffect(() => {
     stopPreview();
     const onKey = (e: KeyboardEvent) => {
@@ -169,6 +251,7 @@ export function SlideShow() {
       if (k === 'b' || k === 'B' || k === '.') return handled(), a.setBlank((b) => (b === 'black' ? null : 'black'));
       if (k === 'w' || k === 'W' || k === ',') return handled(), a.setBlank((b) => (b === 'white' ? null : 'white'));
       if (k === 'F5') return handled();
+      if (k === 't' || k === 'T') return handled(), setTimerMenu((m) => !m);
     };
     const onResize = () => setView({ w: window.innerWidth, h: window.innerHeight });
     let wasFullscreen = false;
@@ -230,17 +313,39 @@ export function SlideShow() {
               </div>
             )}
             <div ref={curRef} key={`c-${slide.id}`} className="show-layer" style={{ zIndex: outgoingOnTop ? 1 : 2 }}>
-              <SlideView deck={deck} slide={slide} />
+              <InteractiveContext.Provider value={true}>
+                <SlideView deck={deck} slide={slide} />
+              </InteractiveContext.Provider>
             </div>
           </div>
         </div>
       )}
       {ended && <div className="show-end">End of slide show · click to exit</div>}
       {blank && <div className={`show-blank ${blank}`} />}
+      {timerMenu && (
+        <div className="timer-menu" onClick={stop} onContextMenu={stop}>
+          <strong>Countdown</strong>
+          {[1, 2, 3, 5, 10, 15].map((m) => (
+            <button key={m} onClick={() => { setCountdown({ endsAt: Date.now() + m * 60000, total: m * 60000 }); setTimerMenu(false); }}>{m} min</button>
+          ))}
+          {countdown && <button onClick={() => { setCountdown(null); setTimerMenu(false); }}>Stop</button>}
+        </div>
+      )}
+      {countdown && (
+        <div className={`countdown ${left <= 0 ? 'done' : left < 10000 ? 'soon' : ''}`} onClick={stop}>
+          <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" /><circle className="ring" cx="18" cy="18" r="16" style={{ strokeDashoffset: 100 - (Math.max(0, left) / countdown.total) * 100 }} /></svg>
+          <span>{left <= 0 ? 'Time’s up!' : mmss(left)}</span>
+        </div>
+      )}
       <div className="show-controls" onClick={stop} onContextMenu={stop}>
         <button title="Previous (←)" onClick={back}><Icon name="arrowLeft" size={16} /></button>
         <span>{Math.min(index + 1, slides.length)} / {slides.length}</span>
         <button title="Next (→)" onClick={next}><Icon name="arrowRight" size={16} /></button>
+        <span className="show-elapsed" title="Time presenting">⏱ {mmss(now - startedAt)}</span>
+        <button title="Countdown timer (T)" onClick={() => setTimerMenu((m) => !m)}>⏲</button>
+        {mode === 'record' && isRecording() && <span className="rec-dot" title="Recording">● REC</span>}
+        {mode === 'rehearse' && <span className="rec-dot rehearse" title="Rehearsing: time on this slide">⏱ This slide {mmss(now - slideStart.current)}</span>}
+        {autoplayMs && <span title="Autoplay">▶ auto</span>}
         <button title="End show (Esc)" onClick={exit}><Icon name="x" size={16} /></button>
       </div>
     </div>

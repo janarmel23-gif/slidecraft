@@ -13,6 +13,17 @@ import { SlideSorter, SlideStrip } from './slides/SlideStrip';
 import { BottomBar } from './BottomBar';
 import { ContextMenuHost } from '../ui/ContextMenu';
 import { SlideShow } from '../present/SlideShow';
+import { NoticeBar } from './NoticeBar';
+import { ChartEditorHost } from './objects/ChartEditor';
+import { ToolsHost } from './tools/Tools';
+import { ResizeBrandHost } from './tools/ResizeBrand';
+import { MasterBanner, MasterStrip } from './slides/MasterStrip';
+import { RehearsalDialog } from '../present/PresentMenu';
+import { CommentsDrawer } from './comments/Comments';
+import { ensureDeckFonts } from '../fonts/googleFonts';
+import { OutlineView } from './slides/OutlineView';
+import { NotesAiButton } from '../ai/NotesAiButton';
+import { BgStatus } from '../ai/bg/BgStatus';
 
 export function Editor({ deckId }: { deckId: string }) {
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
@@ -28,7 +39,9 @@ export function Editor({ deckId }: { deckId: string }) {
     db.decks.get(deckId).then((raw) => {
       if (!alive) return;
       if (!raw) return setState('missing');
-      useEditor.getState().load(migrate(raw));
+      const deck = migrate(raw);
+      ensureDeckFonts(deck);
+      useEditor.getState().load(deck);
       stop = startAutosave();
       setState('ready');
     });
@@ -54,20 +67,30 @@ export function Editor({ deckId }: { deckId: string }) {
       <div className="editor-main">
         <LeftPanel />
         <main className="workspace">
-          {view === 'normal' ? (
+          {view === 'normal' || view === 'master' ? (
             <>
+              {view === 'master' && <MasterBanner />}
               <ContextToolbar />
               <SlideCanvas />
-              {notesOpen && <NotesPane />}
-              <SlideStrip />
+              {notesOpen && view === 'normal' && <NotesPane />}
+              {view === 'master' ? <MasterStrip /> : <SlideStrip />}
             </>
+          ) : view === 'outline' ? (
+            <OutlineView />
           ) : (
             <SlideSorter />
           )}
         </main>
+        <CommentsDrawer />
       </div>
       <BottomBar notesOpen={notesOpen} onToggleNotes={() => setNotesOpen((o) => !o)} />
       <ContextMenuHost />
+      <NoticeBar />
+      <ChartEditorHost />
+      <ToolsHost />
+      <ResizeBrandHost />
+      <RehearsalDialog />
+      <BgStatus />
       {presenting && <SlideShow key={presenting.from} />}
     </div>
   );
@@ -78,6 +101,7 @@ function NotesPane() {
   if (!slide) return null;
   return (
     <div className="notes-pane">
+      <NotesAiButton />
       <textarea
         key={slide.id}
         aria-label="Speaker notes"

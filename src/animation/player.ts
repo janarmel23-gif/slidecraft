@@ -1,6 +1,7 @@
 import { buildSchedule, type Schedule, type ScheduledStep } from './schedule';
 import { DEFAULT_MOTION_DISTANCE, getEffect, type EffectContext } from './effects';
 import type { AnimationStep, Size, Slide, SlideElement } from '../model/types';
+import { spawnBurst } from './particles';
 
 const textOf = (el: SlideElement) =>
   'html' in el && el.html ? el.html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim() : '';
@@ -42,6 +43,8 @@ export class SlidePlayer {
   private created: Animation[] = [];
   private running: Animation[] = [];
   private touched = new Set<HTMLElement>();
+  private particles: HTMLElement[] = [];
+  private cleanups: (() => void)[] = [];
 
   constructor(
     private root: HTMLElement,
@@ -82,7 +85,7 @@ export class SlidePlayer {
   async playNext(): Promise<void> {
     if (!this.hasNext) return;
     const group = this.schedule.groups[this.nextGroup++];
-    this.running = group.map((s) => this.start(s)).filter((a): a is Animation => !!a);
+    this.running = group.flatMap((s) => this.start(s));
     await Promise.all(this.running.map((a) => a.finished.catch(() => undefined)));
   }
 
@@ -96,7 +99,7 @@ export class SlidePlayer {
     this.finishCurrent();
     while (this.hasNext) {
       const group = this.schedule.groups[this.nextGroup++];
-      for (const s of group) this.start(s)?.finish();
+      for (const s of group) for (const a of this.start(s)) a.finish();
     }
     this.running = [];
   }
@@ -104,26 +107,57 @@ export class SlidePlayer {
   /** Remove every animation and inline style this player added (editor previews). */
   reset() {
     for (const a of this.created) a.cancel();
-    for (const l of this.touched) l.style.opacity = '';
+    for (const l of this.touched) {
+      l.style.opacity = '';
+      if (!l.getAttribute('style')) l.removeAttribute('style');
+    }
+    for (const n of this.particles) n.remove();
+    this.particles = [];
+    // Undo text splitting / stroke tweaks, newest first.
+    for (const c of this.cleanups.reverse()) c();
+    this.cleanups = [];
     this.created = [];
     this.running = [];
     this.nextGroup = 0;
   }
 
-  private start(s: ScheduledStep): Animation | null {
+  private start(s: ScheduledStep): Animation[] {
     const el = this.slide.elements.find((e) => e.id === s.step.elementId);
     const def = getEffect(s.step.effect);
     const layer = animLayer(this.root, s.step.elementId);
-    if (!el || !def || !layer || typeof layer.animate !== 'function') return null;
-    const { keyframes, easing } = def.build(effectContext(el, s.step, this.size));
+    if (!el || !def || !layer || typeof layer.animate !== 'function') return [];
+    const ctx = effectContext(el, s.step, this.size);
+    if (def.custom) {
+      const run = def.custom({ layer, ctx, delay: s.start, duration: Math.max(1, s.step.durationMs) });
+      if (run) {
+        if (run.cleanup) this.cleanups.push(run.cleanup);
+        this.created.push(...run.animations);
+        return run.animations;
+      }
+    }
+    const { keyframes, easing } = def.build(ctx);
     const anim = layer.animate(keyframes, {
       duration: Math.max(1, s.step.durationMs),
       delay: s.start,
       easing,
       fill: 'forwards',
     });
-    this.created.push(anim);
-    return anim;
+    const out = [anim];
+    if (def.burst) {
+      const burst = spawnBurst({
+        root: this.root,
+        kind: def.burst,
+        center: { x: el.x + el.w / 2, y: el.y + el.h / 2 },
+        size: { w: el.w, h: el.h },
+        slide: this.size,
+        delayMs: s.start,
+        durationMs: Math.max(900, s.step.durationMs),
+      });
+      this.particles.push(...burst.nodes);
+      out.push(...burst.animations);
+    }
+    this.created.push(...out);
+    return out;
   }
 }
 

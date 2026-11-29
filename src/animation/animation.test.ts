@@ -163,3 +163,33 @@ describe('model and store integration', () => {
     expect(pairs.get(b.elements[0].id)?.id).toBe(a.elements[0].id);
   });
 });
+
+describe('writing effects', () => {
+  it('splits text into whole words and letters, keeping formatting, and restores it', async () => {
+    const { splitText } = await import('./writing');
+    const div = document.createElement('div');
+    div.innerHTML = '<p>Hello <strong>big</strong> world</p>';
+    const { units, restore } = splitText(div, 'chars');
+    expect(units.map((u) => u.textContent).join('')).toBe('Hellobigworld');
+    expect(div.querySelectorAll('.sc-word')).toHaveLength(3);
+    expect(div.querySelector('strong .sc-word')).toBeTruthy();
+    restore();
+    expect(div.innerHTML).toBe('<p>Hello <strong>big</strong> world</p>');
+  });
+
+  it('keeps writing effects in their own group', async () => {
+    const { writingEffects, effectsOfType } = await import('./effects');
+    expect(writingEffects().map((e) => e.id)).toEqual(expect.arrayContaining(['writeOn', 'typeOn', 'wordByWord', 'letterBounce', 'drawIn', 'highlighter', 'underlineDraw']));
+    expect(effectsOfType('entrance').some((e) => e.group === 'writing')).toBe(false);
+  });
+
+  it('chalkboard decks are handwritten one text box at a time', async () => {
+    const { generateDeck } = await import('../templates/generator');
+    const deck = generateDeck({ blueprintId: 'science-lab', styleId: 'chalkboard', animate: true });
+    const steps = deck.slides[0].timeline;
+    const writes = steps.filter((s) => s.effect === 'writeOn');
+    expect(writes.length).toBeGreaterThanOrEqual(2);
+    expect(writes.every((s) => s.trigger === 'afterPrev')).toBe(true);
+    expect(writes.every((s) => s.durationMs >= 500 && s.durationMs <= 2400)).toBe(true);
+  });
+});

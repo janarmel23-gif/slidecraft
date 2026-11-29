@@ -8,9 +8,12 @@ import type {
   TextStyle,
 } from '../model/types';
 import { SHAPE_PATHS } from '../model/shapes';
+import { frameMaskUrl } from '../model/frame';
 import { PLACEHOLDER_PROMPTS } from '../model/layouts';
 import { useAssetUrl } from '../storage/assets';
-import { effectsCss, isEmptyHtml, textCss } from './styles';
+import { effectsCss, filterCss, isEmptyHtml, textCss } from './styles';
+import { ChartContent, DrawingContent, IconContent, TableContent, usePageTokens } from './objects';
+import { WidgetContent } from './widgets';
 
 export interface ElementViewProps {
   el: SlideElement;
@@ -19,6 +22,9 @@ export interface ElementViewProps {
   /** Replaces the text content while the user edits it (editor only). */
   editingSlot?: ReactNode;
   onDoubleClick?: (e: React.MouseEvent) => void;
+  /** Table being edited in place (editor only). */
+  tableEditing?: boolean;
+  onTableCell?: (elementId: string, r: number, c: number, html: string) => void;
 }
 
 /**
@@ -31,6 +37,8 @@ export const ElementView = memo(function ElementView({
   showPrompts,
   editingSlot,
   onDoubleClick,
+  tableEditing,
+  onTableCell,
 }: ElementViewProps) {
   if (el.hidden && !showPrompts) return null;
   const outer: CSSProperties = {
@@ -58,14 +66,14 @@ export const ElementView = memo(function ElementView({
       {/* Animation layer: animations play here so the outer node keeps its position. */}
       <div className="sc-anim">
         <div className="sc-el-inner" style={effectsCss(el.effects)}>
-          <Content el={el} showPrompts={showPrompts} editingSlot={editingSlot} />
+          <Content el={el} showPrompts={showPrompts} editingSlot={editingSlot} tableEditing={tableEditing} onTableCell={onTableCell} />
         </div>
       </div>
     </div>
   );
 });
 
-function Content({ el, showPrompts, editingSlot }: Omit<ElementViewProps, 'onDoubleClick'>) {
+function Content({ el, showPrompts, editingSlot, tableEditing, onTableCell }: Omit<ElementViewProps, 'onDoubleClick'>) {
   switch (el.type) {
     case 'text':
       return <TextContent el={el} showPrompts={showPrompts} editingSlot={editingSlot} />;
@@ -75,6 +83,16 @@ function Content({ el, showPrompts, editingSlot }: Omit<ElementViewProps, 'onDou
       return <LineContent el={el} />;
     case 'image':
       return <ImageContent el={el} />;
+    case 'table':
+      return <TableContent el={el} editing={tableEditing} onCellChange={(r, c, html) => onTableCell?.(el.id, r, c, html)} />;
+    case 'chart':
+      return <ChartContent el={el} />;
+    case 'icon':
+      return <IconContent el={el} />;
+    case 'drawing':
+      return <DrawingContent el={el} />;
+    case 'widget':
+      return <WidgetContent el={el} />;
     default:
       return (
         <div className="sc-unsupported">
@@ -95,6 +113,7 @@ export function TextBlock({
   prompt?: string;
   editingSlot?: ReactNode;
 }) {
+  const tokens = usePageTokens();
   return (
     <div className="sc-textbox" style={textCss(style)}>
       {editingSlot ??
@@ -103,7 +122,7 @@ export function TextBlock({
             <p>{prompt}</p>
           </div>
         ) : (
-          <div className="sc-text" dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="sc-text" dangerouslySetInnerHTML={{ __html: tokens(html) }} />
         ))}
     </div>
   );
@@ -136,6 +155,7 @@ function ShapeContent({ el, editingSlot }: { el: ShapeElement; editingSlot?: Rea
         <path
           d={SHAPE_PATHS[el.shape]}
           fill={el.fill}
+          fillOpacity={el.fillOpacity != null && el.fillOpacity < 1 ? el.fillOpacity : undefined}
           stroke={el.strokeWidth > 0 ? el.stroke : 'none'}
           strokeWidth={el.strokeWidth}
           vectorEffect="non-scaling-stroke"
@@ -179,17 +199,16 @@ function LineContent({ el }: { el: LineElement }) {
 
 function ImageContent({ el }: { el: ImageElement }) {
   const url = useAssetUrl(el.src);
-  const f = el.filters ?? {};
-  const filter = [
-    f.brightness != null && `brightness(${f.brightness})`,
-    f.contrast != null && `contrast(${f.contrast})`,
-    f.saturation != null && `saturate(${f.saturation})`,
-    f.blur ? `blur(${f.blur}px)` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const filter = filterCss(el.filters);
+  // A frame clips the picture to a shape or freehand strokes with a CSS mask.
+  const mask: CSSProperties | undefined = el.frame
+    ? (() => {
+        const m = frameMaskUrl(el.frame);
+        return { maskImage: m, WebkitMaskImage: m, maskSize: '100% 100%', WebkitMaskSize: '100% 100%', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' };
+      })()
+    : undefined;
   return (
-    <div className="sc-image" style={{ borderRadius: el.radius ?? 0 }}>
+    <div className={`sc-image ${el.frame ? 'sc-framed' : ''}`} style={{ borderRadius: el.frame ? 0 : el.radius ?? 0, ...mask }}>
       {url ? (
         <img
           src={url}
@@ -198,8 +217,22 @@ function ImageContent({ el }: { el: ImageElement }) {
           style={{
             filter: filter || undefined,
             transform: `scale(${el.flipX ? -1 : 1}, ${el.flipY ? -1 : 1})`,
+            // A crop (e.g. from an imported PowerPoint) shows only that part of the picture.
+            ...(el.crop
+              ? {
+                  position: 'absolute',
+                  objectFit: 'fill',
+                  width: `${100 / el.crop.w}%`,
+                  height: `${100 / el.crop.h}%`,
+                  left: `${(-el.crop.x / el.crop.w) * 100}%`,
+                  top: `${(-el.crop.y / el.crop.h) * 100}%`,
+                  maxWidth: 'none',
+                }
+              : {}),
           }}
         />
+      ) : el.frame ? (
+        <div className="sc-frame-empty" aria-label="Empty frame: drop a photo here" />
       ) : (
         <div className="sc-image-missing">Image</div>
       )}

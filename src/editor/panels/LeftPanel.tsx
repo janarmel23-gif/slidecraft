@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentSlide, useEditor, type PanelTab } from '../../store/editorStore';
 import { AnimatePanel } from './AnimatePanel';
+import { DrawPanel } from '../draw/DrawTool';
+import { ChartsSection, GraphicsSection, StickyAndQrSection, TablesSection } from './ObjectsPanel';
+import { createPageNumber } from '../../model/objectFactories';
 import { TemplateSlides } from './TemplateSlides';
+import { BrandKitSection } from '../tools/ResizeBrand';
 import { createLine, createShape, createText, shapeLabel } from '../../model/factories';
 import { SHAPE_KINDS, SHAPE_PATHS } from '../../model/shapes';
 import type { Background, ShapeKind } from '../../model/types';
@@ -10,12 +14,22 @@ import { useAssetUrl, ASSET_PREFIX } from '../../storage/assets';
 import { addImageFiles, addImageFromAsset } from '../imageImport';
 import { Icon, type IconName } from '../../ui/Icon';
 import { LayoutThumb } from './LayoutThumb';
+import { PhotosPanel } from '../../stock/PhotosPanel';
+import { AiPanel } from '../../ai/AiPanel';
+import { ClassroomPanel } from '../classroom/ClassroomPanel';
+import { removeBackgrounds, useBgRemoval, BG_MODEL_SIZE } from '../../ai/bg/removeBackground';
+import { fillFrame, selectedFrame } from '../tools/frameActions';
+import { showNotice } from '../../io/pptx/browser';
 
 const TABS: { id: PanelTab; label: string; icon: IconName }[] = [
   { id: 'design', label: 'Design', icon: 'layout' },
   { id: 'elements', label: 'Elements', icon: 'shapes' },
   { id: 'text', label: 'Text', icon: 'text' },
+  { id: 'photos', label: 'Photos', icon: 'image' },
   { id: 'uploads', label: 'Uploads', icon: 'upload' },
+  { id: 'draw', label: 'Draw', icon: 'edit' },
+  { id: 'classroom', label: 'Class', icon: 'grid' },
+  { id: 'ai', label: 'AI', icon: 'wand' },
   { id: 'animate', label: 'Animate', icon: 'sparkle' },
 ];
 
@@ -31,6 +45,8 @@ export function LeftPanel() {
             className={`rail-btn ${tab === t.id ? 'active' : ''}`}
             onClick={() => setTab(tab === t.id ? null : t.id)}
             aria-pressed={tab === t.id}
+            aria-label={t.label}
+            title={t.label}
           >
             <Icon name={t.icon} size={22} />
             <span>{t.label}</span>
@@ -49,8 +65,12 @@ export function LeftPanel() {
             {tab === 'design' && <DesignTab />}
             {tab === 'elements' && <ElementsTab />}
             {tab === 'text' && <TextTab />}
+            {tab === 'photos' && <PhotosPanel />}
             {tab === 'uploads' && <UploadsTab />}
+            {tab === 'ai' && <AiPanel />}
+            {tab === 'classroom' && <ClassroomPanel />}
             {tab === 'animate' && <AnimatePanel />}
+            {tab === 'draw' && <DrawPanel />}
           </div>
         </aside>
       )}
@@ -80,6 +100,7 @@ function DesignTab() {
   return (
     <>
       <TemplateSlides />
+      <BrandKitSection />
       <h3>Layouts</h3>
       <div className="layout-grid">
         {deck.layouts.map((l) => (
@@ -164,7 +185,10 @@ function ElementsTab() {
           <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4" /></svg>
         </button>
       </div>
-      <p className="muted small">Photos, icons, tables, charts and SmartArt are coming in phase 4.</p>
+      <TablesSection />
+      <ChartsSection />
+      <StickyAndQrSection />
+      <GraphicsSection />
     </>
   );
 }
@@ -195,7 +219,26 @@ function TextTab() {
           </button>
         ))}
       </div>
-      <p className="muted small">Tip: double-click any text or shape to type in it.</p>
+      <h3>Dynamic text</h3>
+      <div className="row gap wrap">
+        <button className="btn small" onClick={() => add(createPageNumber(theme, size))}>Page number</button>
+        <button className="btn small" onClick={() => add(createPageNumber(theme, size, true))}>Page “3 / 12”</button>
+        <button
+          className="btn small"
+          title="Add a page number to every slide"
+          onClick={() =>
+            useEditor.getState().update((d) => {
+              for (const sl of d.slides) {
+                if (sl.elements.some((e) => e.name === 'Page number')) continue;
+                sl.elements.push(createPageNumber(theme, size));
+              }
+            })
+          }
+        >
+          Number all slides
+        </button>
+      </div>
+      <p className="muted small">Tip: double-click any text or shape to type in it. Type {'{{page}}'} in any text box for the slide number.</p>
     </>
   );
 }
@@ -204,11 +247,31 @@ function TextTab() {
 function UploadsTab() {
   const [assets, setAssets] = useState<AssetRecord[]>([]);
   const [busy, setBusy] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const bgBusy = useBgRemoval((s) => s.status !== null);
   const inputRef = useRef<HTMLInputElement>(null);
   const refresh = useCallback(async () => setAssets(await db.assets.orderBy('createdAt').reverse().toArray()), []);
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  /** Bulk background remover: each picture gets a new copy without its background. */
+  const removeBg = async () => {
+    const items = assets.filter((a) => picked.includes(a.id)).map((a) => ({ src: `${ASSET_PREFIX}${a.id}`, name: a.name }));
+    if (!items.length) return;
+    const { results, failed } = await removeBackgrounds(items);
+    await refresh();
+    const made = results.filter(Boolean) as AssetRecord[];
+    setPicked(made.map((r) => r.id));
+    if (made.length)
+      showNotice(
+        `Removed ${made.length} background${made.length === 1 ? '' : 's'}`,
+        [`The new pictures are at the top of your uploads; the originals are kept.${failed ? ` ${failed} could not be processed.` : ''}`],
+        failed ? 'info' : 'success',
+      );
+  };
 
   return (
     <>
@@ -234,24 +297,60 @@ function UploadsTab() {
         }}
       />
       <p className="muted small">You can also drag images onto the slide or paste them with Ctrl+V. Uploads stay in this browser.</p>
-      <div className="upload-grid">
+      {assets.length > 0 && (
+        <div className="row gap upload-tools">
+          <span className="muted small grow">{selecting ? `${picked.length} selected` : `${assets.length} upload${assets.length === 1 ? '' : 's'}`}</span>
+          {selecting && (
+            <button className="btn small ghost" onClick={() => setPicked(picked.length === assets.length ? [] : assets.map((a) => a.id))}>
+              {picked.length === assets.length ? 'Clear' : 'Select all'}
+            </button>
+          )}
+          <button
+            className={`btn small ${selecting ? '' : 'ghost'}`}
+            onClick={() => {
+              setSelecting((v) => !v);
+              setPicked([]);
+            }}
+          >
+            {selecting ? 'Done' : 'Select'}
+          </button>
+        </div>
+      )}
+      {selecting && (
+        <div className="upload-bulk">
+          <button className="btn small primary block" disabled={!picked.length || bgBusy} onClick={() => void removeBg()}>
+            ✂️ {bgBusy ? 'Removing backgrounds…' : picked.length > 1 ? `Remove ${picked.length} backgrounds` : 'Remove background'}
+          </button>
+          <span className="muted small">Free and private: runs on this device. The first time downloads the remover ({BG_MODEL_SIZE}).</span>
+        </div>
+      )}
+      <div className={`upload-grid ${selecting ? 'is-selecting' : ''}`}>
         {assets.map((a) => (
-          <UploadThumb key={a.id} asset={a} />
+          <UploadThumb key={a.id} asset={a} selecting={selecting} picked={picked.includes(a.id)} onPick={() => toggle(a.id)} />
         ))}
       </div>
     </>
   );
 }
 
-function UploadThumb({ asset }: { asset: AssetRecord }) {
+function UploadThumb({ asset, selecting, picked, onPick }: { asset: AssetRecord; selecting?: boolean; picked?: boolean; onPick?: () => void }) {
   const url = useAssetUrl(`${ASSET_PREFIX}${asset.id}`);
+  const natural = { w: asset.width ?? 800, h: asset.height ?? 600 };
   return (
     <button
-      className="upload-thumb"
-      title={asset.name}
-      onClick={() => addImageFromAsset(asset.id, { w: asset.width ?? 800, h: asset.height ?? 600 })}
+      className={`upload-thumb ${picked ? 'is-picked' : ''} ${asset.type === 'image/png' ? 'is-png' : ''}`}
+      title={selecting ? `${picked ? 'Unselect' : 'Select'} ${asset.name}` : asset.name}
+      aria-pressed={selecting ? picked : undefined}
+      onClick={() => {
+        if (selecting) return onPick?.();
+        // With a frame selected, the photo goes into the frame (Canva-style).
+        const frame = selectedFrame();
+        if (frame) void fillFrame(frame.id, `${ASSET_PREFIX}${asset.id}`, natural);
+        else addImageFromAsset(asset.id, natural);
+      }}
     >
       {url && <img src={url} alt={asset.name} draggable={false} />}
+      {selecting && <span className="upload-check" aria-hidden="true">{picked ? '✓' : ''}</span>}
     </button>
   );
 }

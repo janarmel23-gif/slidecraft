@@ -16,6 +16,7 @@ import { getEffect } from '../animation/effects';
 import { getTransition } from '../animation/transitions';
 import { getBlueprint, type Blueprint, type SlideSpec } from './blueprints';
 import { decorate, getStyle, type DesignStyle } from './styles';
+import { getLevel, type Level, type LevelId } from './levels';
 
 export interface GenerateOptions {
   blueprintId: string;
@@ -26,6 +27,12 @@ export interface GenerateOptions {
   size?: Size;
   /** Add entrance animations and transitions in the style's signature motion. */
   animate?: boolean;
+  /** School level: bigger text and fewer quiz choices for younger classes. */
+  level?: LevelId;
+  /** Use these slides instead of the blueprint's (e.g. content written by AI). */
+  specs?: SlideSpec[];
+  /** Speaker notes, one per slide (same order as the slides). */
+  notes?: string[];
 }
 
 const escapeHtml = (s: string) =>
@@ -64,19 +71,76 @@ function isDark(hex: string): boolean {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.55;
 }
 
+/**
+ * Shrink a font size until the text is estimated to fit its box (word-wrap estimate using
+ * average glyph widths). Only ever shrinks; short text keeps its designed size.
+ */
+export function fitFontSize(html: string, size: number, boxW: number, boxH: number, lineHeight: number): number {
+  const paragraphs = html
+    .split(/<\/p>|<br\s*\/?>|<\/li>/i)
+    .map((p) => p.replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/gi, 'x').trim())
+    .filter((p, _i, all) => p || all.length === 1);
+  const listIndent = /<li/i.test(html) ? 1.2 : 0;
+  let fs = size;
+  for (let i = 0; i < 24; i++) {
+    let lines = 0;
+    for (const p of paragraphs) {
+      const upper = /[A-Z]/.test(p) && p === p.toUpperCase();
+      // Average advance width of bold display fonts (Montserrat/Poppins are wide).
+      const charW = fs * (upper ? 0.78 : 0.6);
+      const perLine = Math.max(1, Math.floor((boxW - listIndent * fs) / charW));
+      let cur = 0;
+      let n = 1;
+      for (const w of p.split(/\s+/)) {
+        const len = w.length + (cur ? 1 : 0);
+        if (cur > 0 && cur + len > perLine) {
+          n++;
+          cur = w.length;
+        } else cur += len;
+        while (cur > perLine) {
+          n++;
+          cur -= perLine;
+        }
+      }
+      lines += n;
+    }
+    if (lines * fs * lineHeight <= boxH * 0.98) break;
+    fs *= 0.93;
+  }
+  return Math.round(fs);
+}
+
 /** Builds elements in fractions of the slide so every size works. */
 class SlideBuilder {
   els: SlideElement[] = [];
+  /** Interactive steps (quiz reveals, vocab flips) that every teaching slide gets. */
+  steps: AnimationStep[] = [];
+
+  anim(el: SlideElement, effectId: string, trigger: AnimationStep['trigger'], delayMs = 0) {
+    const def = getEffect(effectId);
+    if (!def) return;
+    this.steps.push({
+      id: uid(),
+      elementId: el.id,
+      type: def.type,
+      effect: def.id,
+      trigger,
+      delayMs,
+      durationMs: def.durationMs,
+      ...(def.defaultDirection ? { direction: def.defaultDirection } : {}),
+    });
+  }
   constructor(
     private W: number,
     private H: number,
     private k: number,
     private s: DesignStyle,
     private topic: string,
+    private level?: Level,
   ) {}
 
   fill(text: string): string {
-    const t = text.replaceAll('{topic}', this.topic);
+    const t = text.replaceAll('{topic}', this.topic).replaceAll('{level}', this.level?.grades ?? 'Your class');
     return escapeHtml(t);
   }
   title(text: string): string {
@@ -111,9 +175,10 @@ class SlideBuilder {
         lineHeight: 1.3,
         letterSpacing: 0,
         ...st,
-        fontSize: Math.max(10, Math.round((st.fontSize ?? 36) * this.k)),
+        fontSize: Math.max(10, Math.round((st.fontSize ?? 36) * this.k * (this.level?.textScale ?? 1))),
       },
     };
+    el.style.fontSize = Math.max(10, fitFontSize(html, el.style.fontSize, el.w, el.h, el.style.lineHeight));
     this.els.push(el);
     return el;
   }
@@ -152,11 +217,20 @@ class SlideBuilder {
               lineHeight: 1.3,
               letterSpacing: 0,
               ...extra.textStyle,
-              fontSize: Math.max(10, Math.round((extra.textStyle?.fontSize ?? 32) * this.k)),
+              fontSize: Math.max(10, Math.round((extra.textStyle?.fontSize ?? 32) * this.k * (this.level?.textScale ?? 1))),
             },
           }
         : {}),
     };
+    if (el.html && el.style) {
+      // Shape text sits inside 8% padding on every side.
+      el.style.fontSize = Math.max(10, fitFontSize(el.html, el.style.fontSize, el.w * 0.84, el.h - el.w * 0.16, el.style.lineHeight));
+    }
+    // Cards and badges get a soft, layered drop shadow so they read as real paper/objects.
+    const isCard = kind === 'roundRect' && pw > this.W * 0.08 && ph > this.H * 0.08 && fill !== 'transparent';
+    if (isCard || (kind === 'ellipse' && name.startsWith('Number'))) {
+      el.effects = { shadow: { x: 0, y: Math.round(12 * this.k), blur: Math.round(30 * this.k), color: 'rgba(15, 23, 42, 0.18)' } };
+    }
     this.els.push(el);
     return el;
   }
@@ -181,10 +255,10 @@ class SlideBuilder {
   }
 }
 
-function buildSlide(spec: SlideSpec, deck: Presentation, s: DesignStyle, topic: string): Slide {
+function buildSlide(spec: SlideSpec, deck: Presentation, s: DesignStyle, topic: string, level?: Level): Slide {
   const { w: W, h: H } = deck.size;
   const k = Math.min(W / 1920, H / 1080);
-  const b = new SlideBuilder(W, H, k, s, topic);
+  const b = new SlideBuilder(W, H, k, s, topic, level);
   const c = s.theme.colors;
   const heading = s.theme.fonts.heading;
 
@@ -193,7 +267,8 @@ function buildSlide(spec: SlideSpec, deck: Presentation, s: DesignStyle, topic: 
   const dark = isDark(bgColor(background));
   const decor = decorate(isCover || spec.kind === 'section' ? s.coverDecor : s.contentDecor, s, W, H, dark);
 
-  const L = s.contentDecor.includes('sidebar') && !isCover ? 0.1 : 0.07;
+  const leftDecor = s.contentDecor.includes('sidebar') || s.contentDecor.includes('margin');
+  const L = leftDecor && !isCover ? 0.1 : 0.07;
   const CW = 1 - L - 0.07;
   const headColor = dark ? '#ffffff' : c.heading;
   const textColor = dark ? '#e5e7eb' : c.text;
@@ -339,6 +414,193 @@ function buildSlide(spec: SlideSpec, deck: Presentation, s: DesignStyle, topic: 
       if (spec.caption) b.text('Caption', b.fill(spec.caption), [L, 0.89, CW, 0.05], { fontSize: 24, color: s.muted, align: 'center', italic: true });
       break;
     }
+    // ------------------------------------------------ Teaching slides
+    case 'quiz': {
+      const q = b.title(spec.title);
+      b.text('Title', q, [L, 0.05, CW, 0.1], { fontFamily: heading, fontSize: 48, bold: true, color: c.accent1, verticalAlign: 'middle', placeholder: 'title' });
+      b.text('Question', b.fill(spec.question), [L, 0.15, CW, 0.13], { fontFamily: heading, fontSize: 52, bold: true, color: headColor, verticalAlign: 'middle' });
+      // Younger classes get fewer choices; the correct one is always kept.
+      const max = Math.min(4, level?.maxOptions ?? 4);
+      const indexed = spec.options.map((o, i) => ({ o, i }));
+      const others = indexed.filter((x) => x.i !== spec.answer).slice(0, max - 1);
+      const keep = [...others, ...indexed.filter((x) => x.i === spec.answer)].sort((p, q) => p.i - q.i);
+      const opts = keep.map((k2) => k2.o);
+      const answer = keep.findIndex((k2) => k2.i === spec.answer);
+      const two = opts.length <= 2;
+      const gap = 0.025;
+      const cols = opts.length === 3 ? 3 : 2;
+      const rows = Math.ceil(opts.length / cols);
+      const cw = (CW - gap) / cols;
+      const top = 0.33;
+      const areaH = rows === 1 ? 0.42 : 0.5;
+      const ch = (areaH - gap * (rows - 1)) / rows;
+      const letters = two ? ['', ''] : ['A', 'B', 'C', 'D'];
+      const colors = [c.accent1, c.accent2, c.accent3, c.accent4];
+      let correct: ShapeElement | null = null;
+      opts.forEach((opt, i) => {
+        const x = L + (i % cols) * (cw + gap);
+        const y = top + Math.floor(i / cols) * (ch + gap);
+        const label = letters[i] ? `<strong>${letters[i]}.</strong> ` : '';
+        const card = b.shape('roundRect', i === answer ? `Answer ${letters[i] || opt} (correct)` : `Answer ${letters[i] || opt}`, [x, y, cw, ch], s.card, {
+          stroke: colors[i % 4],
+          strokeWidth: 4,
+          html: `<p>${label}${b.fill(opt)}</p>`,
+          textStyle: { fontSize: two ? 64 : cols === 3 ? 44 : 40, color: s.cardText, align: two ? 'center' : 'left', fontFamily: two ? heading : s.theme.fonts.body, bold: two },
+        });
+        if (i === answer) correct = card;
+      });
+      if (correct) {
+        const cc = correct as ShapeElement;
+        const bw = 0.17;
+        const badge = b.shape('roundRect', 'Correct badge', [(cc.x + cc.w) / W - bw - 0.01, cc.y / H - 0.045, bw, 0.075], '#16a34a', {
+          html: '<p><strong>✓ Correct!</strong></p>',
+          textStyle: { fontSize: 32, color: '#ffffff', bold: true },
+        });
+        // Click 1: the right answer celebrates (with confetti) and the badge pops in.
+        b.anim(cc, 'tada', 'onClick');
+        b.anim(badge, 'pop', 'withPrev');
+        b.anim(badge, 'confetti', 'withPrev', 150);
+        if (spec.explanation) {
+          const ex = b.text('Explanation', `💡 ${b.fill(spec.explanation)}`, [L, top + areaH + 0.03, CW, 0.07], { fontSize: 30, italic: true, color: s.muted, align: 'center' });
+          b.anim(ex, 'fade', 'afterPrev');
+        }
+      }
+      break;
+    }
+    case 'vocab': {
+      contentTitle(spec.title);
+      const words = spec.words.slice(0, 6);
+      const cols = words.length > 4 ? 3 : 2;
+      const rows = Math.ceil(words.length / cols);
+      const gap = 0.025;
+      const cw = (CW - gap * (cols - 1)) / cols;
+      const ch = (0.6 - gap * (rows - 1)) / rows;
+      words.forEach((wd, i) => {
+        const x = L + (i % cols) * (cw + gap);
+        const y = 0.27 + Math.floor(i / cols) * (ch + gap);
+        b.shape('roundRect', `Word card ${i + 1}`, [x, y, cw, ch], s.card);
+        b.shape('rect', 'Card accent', [x, y, 0.008, ch], [c.accent1, c.accent2, c.accent3, c.accent4][i % 4]);
+        b.text(`Term ${i + 1}`, b.fill(wd.term), [x + 0.025, y + ch * 0.1, cw - 0.04, ch * 0.36], { fontFamily: heading, fontSize: 48, bold: true, color: [c.accent1, c.accent2, c.accent3, c.accent4][i % 4], verticalAlign: 'middle' });
+        const meaning = b.text(`Meaning ${i + 1}`, b.fill(wd.meaning), [x + 0.025, y + ch * 0.5, cw - 0.04, ch * 0.42], { fontSize: 30, color: s.cardText });
+        // Each meaning flips in on its own click, so students can guess first.
+        b.anim(meaning, 'flip', 'onClick');
+      });
+      b.text('Hint', 'Click to reveal each meaning', [L, 0.9, CW, 0.05], { fontSize: 22, italic: true, color: s.muted, align: 'right' });
+      break;
+    }
+    case 'steps': {
+      contentTitle(spec.title);
+      const steps = spec.steps.slice(0, 5);
+      const slot = CW / steps.length;
+      steps.forEach((st, i) => {
+        const x = L + slot * i;
+        b.shape(i === 0 ? 'pentagon' : 'chevron', `Step ${i + 1}`, [x, 0.34, slot * 0.98, 0.2], [c.accent1, c.accent2, c.accent3, c.accent4][i % 4], {
+          html: `<p><strong>${b.fill(st.label)}</strong></p>`,
+          textStyle: { fontSize: 40, bold: true, fontFamily: heading, color: '#ffffff' },
+        });
+        b.text(`Step text ${i + 1}`, b.fill(st.text), [x + 0.01, 0.6, slot - 0.02, 0.22], { fontSize: 32, color: textColor, align: 'center' });
+      });
+      break;
+    }
+    case 'kwl': {
+      contentTitle(spec.title);
+      const cols = [
+        { h: 'K', t: 'What I Know' },
+        { h: 'W', t: 'What I Want to know' },
+        { h: 'L', t: 'What I Learned' },
+      ];
+      const gap = 0.02;
+      const cw = (CW - gap * 2) / 3;
+      cols.forEach((col, i) => {
+        const x = L + i * (cw + gap);
+        const color = [c.accent1, c.accent2, c.accent4][i];
+        b.shape('roundRect', `${col.h} column`, [x, 0.27, cw, 0.64], s.card, { stroke: color, strokeWidth: 3 });
+        b.shape('roundRect', `${col.h} header`, [x, 0.27, cw, 0.11], color, {
+          html: `<p><strong>${col.h}</strong> · ${col.t}</p>`,
+          textStyle: { fontSize: 32, color: '#ffffff', fontFamily: heading },
+        });
+        b.text(`${col.h} notes`, '<ul><li><p>…</p></li><li><p>…</p></li><li><p>…</p></li></ul>', [x + 0.02, 0.41, cw - 0.04, 0.46], { fontSize: 32, lineHeight: 1.8, color: s.muted });
+      });
+      break;
+    }
+    case 'discussion': {
+      b.text('Title', b.title(spec.title), [0.1, 0.08, 0.8, 0.1], { fontFamily: heading, fontSize: 48, bold: true, color: c.accent1, align: 'center', placeholder: 'title' });
+      b.text('Question', b.fill(spec.question), [0.1, 0.2, 0.8, 0.3], { fontFamily: heading, fontSize: 68, bold: true, color: headColor, align: 'center', verticalAlign: 'middle', lineHeight: 1.2 });
+      const chips = [
+        { t: 'Think', d: 'on your own' },
+        { t: 'Pair', d: 'with a partner' },
+        { t: 'Share', d: 'with the class' },
+      ];
+      const cw = 0.2;
+      const startX = 0.5 - (cw * 3 + 0.04) / 2;
+      chips.forEach((ch, i) => {
+        const chip = b.shape('roundRect', `${ch.t} chip`, [startX + i * (cw + 0.02), 0.58, cw, 0.14], [c.accent1, c.accent2, c.accent4][i], {
+          html: `<p><strong>${i + 1}. ${ch.t}</strong></p><p>${ch.d}</p>`,
+          textStyle: { fontSize: 30, color: '#ffffff', lineHeight: 1.2 },
+        });
+        b.anim(chip, 'pop', i === 0 ? 'onClick' : 'afterPrev');
+      });
+      b.shape('ellipse', 'Timer', [0.5 - (0.13 * H) / W / 2, 0.76, (0.13 * H) / W, 0.13], s.card, {
+        stroke: c.accent3,
+        strokeWidth: 4,
+        html: `<p><strong>⏱ ${spec.minutes} min</strong></p>`,
+        textStyle: { fontSize: 26, color: s.cardText },
+      });
+      break;
+    }
+    case 'cards': {
+      // Big picture cards for young learners: emoji on top, word below, popping in per click.
+      contentTitle(spec.title);
+      const items = spec.cards.slice(0, 6);
+      const cols = items.length <= 4 ? items.length : 3;
+      const rows = Math.ceil(items.length / cols);
+      const gap = 0.025;
+      const cw = (CW - gap * (cols - 1)) / cols;
+      const top = 0.26;
+      const ch = (0.66 - gap * (rows - 1)) / rows;
+      const colors = [c.accent1, c.accent2, c.accent3, c.accent4];
+      items.forEach((it, i) => {
+        const x = L + (i % cols) * (cw + gap);
+        const y = top + Math.floor(i / cols) * (ch + gap);
+        const color = colors[i % 4];
+        const card = b.shape('roundRect', `Card ${it.label}`, [x, y, cw, ch], s.card, { stroke: color, strokeWidth: 5 });
+        const emoji = b.text(`Picture ${i + 1}`, b.fill(it.emoji), [x, y + ch * 0.06, cw, ch * 0.6], { fontSize: rows === 1 ? 170 : 120, align: 'center', verticalAlign: 'middle', lineHeight: 1.1 });
+        const label = b.text(`Word ${i + 1}`, b.fill(it.label), [x + 0.01, y + ch * 0.66, cw - 0.02, ch * 0.3], { fontFamily: heading, fontSize: rows === 1 ? 56 : 44, bold: true, color, align: 'center', verticalAlign: 'middle' });
+        if (spec.reveal !== false) {
+          b.anim(card, 'pop', 'onClick');
+          b.anim(emoji, 'jackInBox', 'withPrev');
+          b.anim(label, 'pop', 'withPrev', 150);
+        }
+      });
+      break;
+    }
+    case 'countIt': {
+      // Objects appear one by one (counting along), then the number pops up with gold stars.
+      contentTitle(spec.title);
+      const n = Math.max(1, Math.min(10, spec.count));
+      const perRow = n <= 5 ? n : Math.ceil(n / 2);
+      const rows = Math.ceil(n / perRow);
+      const areaW = CW * 0.68;
+      const cell = Math.min(areaW / perRow, (0.6 * H) / rows / W);
+      for (let i = 0; i < n; i++) {
+        const r = Math.floor(i / perRow);
+        const col = i % perRow;
+        const inRow = Math.min(perRow, n - r * perRow);
+        const x = L + (areaW - inRow * cell) / 2 + col * cell;
+        const y = 0.27 + r * ((cell * W) / H);
+        const item = b.text(`Item ${i + 1}`, b.fill(spec.emoji), [x, y, cell, (cell * W) / H], { fontSize: Math.round(Math.min(170, cell * 1920 * 0.62)), align: 'center', verticalAlign: 'middle', lineHeight: 1 });
+        b.anim(item, 'pop', 'afterPrev', i === 0 ? 300 : 120);
+      }
+      const d = 0.3;
+      const num = b.shape('ellipse', 'Answer number', [L + CW * 0.75, 0.36, (d * H) / W, d], c.accent1, {
+        html: `<p><strong>${n}</strong></p>`,
+        textStyle: { fontSize: 150, bold: true, fontFamily: heading, color: '#ffffff', lineHeight: 1 },
+      });
+      b.text('Prompt', 'Count with me!', [L + CW * 0.7, 0.7, CW * 0.3, 0.08], { fontSize: 34, color: s.muted, align: 'center', italic: true });
+      b.anim(num, 'pop', 'onClick');
+      b.anim(num, 'starBurst', 'withPrev', 200);
+      break;
+    }
     case 'imageText': {
       b.shape('roundRect', 'Image placeholder', [L, 0.12, 0.4, 0.76], s.card, {
         html: '<p>Drop your image here</p>',
@@ -356,7 +618,7 @@ function buildSlide(spec: SlideSpec, deck: Presentation, s: DesignStyle, topic: 
     layoutId: 'layout-blank',
     background,
     elements: [...decor, ...b.els],
-    timeline: [],
+    timeline: b.steps,
     notes: '',
     transition: { kind: 'none', durationMs: 500 },
     advance: { onClick: true },
@@ -364,15 +626,35 @@ function buildSlide(spec: SlideSpec, deck: Presentation, s: DesignStyle, topic: 
 }
 
 /** Entrance for every non-decor element in reading order, plus the style's transition. */
-function addMotion(slide: Slide, s: DesignStyle, first: boolean) {
+export function addMotion(slide: Slide, s: DesignStyle, first: boolean) {
   const def = getEffect(s.entrance);
   if (def) {
+    // Elements that already have an interactive reveal keep it; everything else enters
+    // automatically before the first click.
+    const interactive = new Set(slide.timeline.map((st) => st.elementId));
     const content = slide.elements
-      .filter((e) => !e.name.startsWith('Decor'))
+      .filter((e) => !e.name.startsWith('Decor') && !interactive.has(e.id))
       .slice()
       .sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x));
-    slide.timeline = content.map(
-      (el, i): AnimationStep => ({
+    const textOf = (el: SlideElement) => ('html' in el && el.html ? el.html.replace(/<[^>]+>/g, '').trim() : '');
+    const writing = def.group === 'writing';
+    const auto = content.map((el, i): AnimationStep => {
+      const text = textOf(el);
+      if (writing) {
+        // Writing styles: text boxes write one after another (timed to their length) while
+        // shapes and other pieces simply fade in alongside.
+        const writes = text.length > 0;
+        return {
+          id: uid(),
+          elementId: el.id,
+          type: 'entrance',
+          effect: writes ? def.id : 'fade',
+          trigger: i === 0 || writes ? 'afterPrev' : 'withPrev',
+          delayMs: 0,
+          durationMs: writes ? Math.round(Math.min(2400, Math.max(500, text.length * 45))) : 500,
+        };
+      }
+      return {
         id: uid(),
         elementId: el.id,
         type: 'entrance',
@@ -381,8 +663,9 @@ function addMotion(slide: Slide, s: DesignStyle, first: boolean) {
         delayMs: i === 0 ? 0 : 120,
         durationMs: def.durationMs,
         ...(def.defaultDirection ? { direction: def.defaultDirection } : {}),
-      }),
-    );
+      };
+    });
+    slide.timeline = [...auto, ...slide.timeline];
   }
   if (!first) {
     const t = getTransition(s.transition);
@@ -397,7 +680,9 @@ export function generateDeck(o: GenerateOptions): Presentation {
   const topic = (o.topic ?? '').trim() || bp.defaultTopic;
   const deck = createPresentation({ title: topic, size: o.size, theme: style.theme });
   deck.masters[0].background = style.contentBg;
-  deck.slides = pickSlides(bp, o.slideCount).map((spec) => buildSlide(spec, deck, style, topic));
+  const specs = o.specs?.length ? o.specs : pickSlides(bp, o.slideCount);
+  deck.slides = specs.map((spec) => buildSlide(spec, deck, style, topic, getLevel(o.level)));
+  o.notes?.forEach((n, i) => deck.slides[i] && n && (deck.slides[i].notes = n));
   if (o.animate) deck.slides.forEach((sl, i) => addMotion(sl, style, i === 0));
   return deck;
 }

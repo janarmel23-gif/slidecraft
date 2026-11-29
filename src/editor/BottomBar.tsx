@@ -1,5 +1,6 @@
 import { useEditor } from '../store/editorStore';
 import { Icon } from '../ui/Icon';
+import { CommentsButton } from './comments/Comments';
 
 export function BottomBar({ notesOpen, onToggleNotes }: { notesOpen: boolean; onToggleNotes: () => void }) {
   const zoom = useEditor((s) => s.zoom);
@@ -15,6 +16,7 @@ export function BottomBar({ notesOpen, onToggleNotes }: { notesOpen: boolean; on
       <button className={`bb-btn ${notesOpen ? 'active' : ''}`} onClick={onToggleNotes} aria-pressed={notesOpen}>
         <Icon name="notes" size={16} /> Notes
       </button>
+      <CommentsButton />
       <span className="muted small">
         Slide {index + 1} of {count}
       </span>
@@ -23,14 +25,20 @@ export function BottomBar({ notesOpen, onToggleNotes }: { notesOpen: boolean; on
         <Icon name="present" size={16} />
       </button>
       <div className="view-switch" role="group" aria-label="View">
-        <button className={view === 'normal' ? 'active' : ''} title="Normal view" onClick={() => setView('normal')}>
+        <button className={view === 'normal' ? 'active' : ''} title="Normal view" aria-label="Normal view" onClick={() => setView('normal')}>
           <Icon name="layout" size={16} />
         </button>
-        <button className={view === 'sorter' ? 'active' : ''} title="Slide sorter" onClick={() => setView('sorter')}>
+        <button className={view === 'sorter' ? 'active' : ''} title="Slide sorter" aria-label="Slide sorter" onClick={() => setView('sorter')}>
           <Icon name="grid" size={16} />
         </button>
+        <button className={view === 'outline' ? 'active' : ''} title="Outline view: edit all slide text" aria-label="Outline view" onClick={() => setView('outline')}>
+          <Icon name="rows" size={16} />
+        </button>
+        <button className={view === 'master' ? 'active' : ''} title="Slide Master: logos, footers and backgrounds for every slide" aria-label="Slide Master" onClick={() => setView('master')}>
+          <Icon name="template" size={16} />
+        </button>
       </div>
-      {view === 'normal' && (
+      {(view === 'normal' || view === 'master') && (
         <div className="zoom-ctl">
           <button className="bb-icon" title="Zoom out (Ctrl+-)" onClick={() => setZoom(zoom / 1.2)}>
             <Icon name="minus" size={14} />
