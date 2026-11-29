@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { openInsert } from '../editor/tools/InsertMenu';
 import { getCurrentSlide, useEditor } from '../store/editorStore';
 import { addImageFiles } from '../editor/imageImport';
 import { openTool, useTools } from '../editor/tools/Tools';
@@ -38,6 +39,12 @@ export function useShortcuts() {
         return useTools.setState({ printing: true });
       }
       if (e.key === 'Escape' && useTools.getState().painter) useTools.setState({ painter: null });
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !e.altKey) {
+        e.preventDefault();
+        openInsert('link');
+        return;
+      }
 
       if (isTyping(e.target)) {
         // Inside the text editor TipTap handles its own undo and formatting keys.

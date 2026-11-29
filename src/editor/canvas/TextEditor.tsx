@@ -6,6 +6,8 @@ import { Placeholder } from '@tiptap/extensions';
 import { getCurrentSlide, useEditor } from '../../store/editorStore';
 import { PLACEHOLDER_PROMPTS } from '../../model/layouts';
 import { isEmptyHtml } from '../../render/styles';
+import { Highlight, Subscript, Superscript } from './textMarks';
+import { useViewOptions } from '../viewOptions';
 import type { ShapeElement, SlideElement, TextElement } from '../../model/types';
 
 /** The TipTap editor that is currently editing text, so the toolbar can format the selection. */
@@ -31,7 +33,12 @@ export function TextEditor({ el }: { el: TextElement | ShapeElement }) {
         link: { openOnClick: false },
       }),
       Placeholder.configure({ placeholder: prompt }),
+      Superscript,
+      Subscript,
+      Highlight,
     ],
+    // Spell check underlines misspelt words while typing (Review → Spelling turns it off).
+    editorProps: { attributes: { spellcheck: String(useViewOptions.getState().spellcheck) } },
     // Content placeholders start as a bulleted list, like PowerPoint's body placeholders.
     content:
       el.type === 'text' && (el.placeholder === 'body' || el.placeholder === 'body2') && isEmptyHtml(el.html)

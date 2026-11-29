@@ -251,7 +251,7 @@ function UploadsTab() {
   const [picked, setPicked] = useState<string[]>([]);
   const bgBusy = useBgRemoval((s) => s.status !== null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const refresh = useCallback(async () => setAssets(await db.assets.orderBy('createdAt').reverse().toArray()), []);
+  const refresh = useCallback(async () => setAssets((await db.assets.orderBy('createdAt').reverse().toArray()).filter((a) => !/^(video|audio)\//.test(a.type))), []);
   useEffect(() => {
     void refresh();
   }, [refresh]);

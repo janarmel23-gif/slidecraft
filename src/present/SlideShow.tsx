@@ -297,7 +297,22 @@ export function SlideShow() {
       className={`show ${idle ? 'idle' : ''}`}
       role="application"
       aria-label="Slide show"
-      onClick={next}
+      onClick={(e) => {
+        const t = e.target as HTMLElement;
+        // Links inside text open in a new tab; they don't move the show on.
+        if (t.closest('a[href]')) return;
+        const linked = t.closest<HTMLElement>('.sc-el[data-link-url], .sc-el[data-link-slide], .sc-el[data-link-nav]');
+        if (!linked) return next();
+        const { linkUrl, linkSlide, linkNav } = linked.dataset;
+        if (linkUrl) window.open(linkUrl, '_blank', 'noopener,noreferrer');
+        else if (linkSlide) {
+          const to = slides.findIndex((x) => x.id === linkSlide);
+          if (to >= 0) goTo(to, 'jump');
+        } else if (linkNav === 'next') next();
+        else if (linkNav === 'prev') back();
+        else if (linkNav === 'first') goTo(0, 'jump');
+        else if (linkNav === 'last') goTo(slides.length - 1, 'jump');
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         back();

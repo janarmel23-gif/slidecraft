@@ -11,6 +11,7 @@ import { navigate } from '../../app/router';
 import { Modal } from '../../ui/Modal';
 import { useDismiss } from '../../ui/ContextMenu';
 import { Icon } from '../../ui/Icon';
+import { InsertHost } from './InsertMenu';
 import { alignPositions, applyStyle, extractStyle, findInDeck, replaceInDeck, type AlignMode, type CopiedStyle } from './logic';
 
 export type ToolDialog = 'find' | 'versions' | 'resize' | 'brand' | 'saveBrand' | null;
@@ -322,6 +323,7 @@ export function ToolsHost() {
       {dialog === 'find' && <FindReplaceDialog />}
       {dialog === 'versions' && <VersionHistoryDialog />}
       {printing && <PrintView />}
+      <InsertHost />
     </>
   );
 }

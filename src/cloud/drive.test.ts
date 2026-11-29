@@ -98,6 +98,8 @@ describe('Google client ID', () => {
   beforeEach(() => setGoogleClientId(null));
 
   it('validates and stores a pasted client ID', () => {
+    // Ignore a Client ID set in a developer's .env.local.
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '');
     expect(isValidClientId('123-abc.apps.googleusercontent.com')).toBe(true);
     expect(isValidClientId('not-a-client-id')).toBe(false);
     expect(googleClientId()).toBeNull();
@@ -105,5 +107,6 @@ describe('Google client ID', () => {
     expect(googleClientId()).toBe('123-abc.apps.googleusercontent.com');
     setGoogleClientId(null);
     expect(googleClientId()).toBeNull();
+    vi.unstubAllEnvs();
   });
 });

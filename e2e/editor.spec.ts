@@ -107,3 +107,57 @@ test('downloads a PDF and a web page', async ({ page }) => {
     expect(download.suggestedFilename()).toMatch(new RegExp(`${ext.replace('.', '\\.')}$`));
   }
 });
+
+test('PowerPoint tools: text formatting, effects, Insert, View and Review menus', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.size-card', { hasText: 'Widescreen' }).click();
+  await expect(page.locator('.editor')).toBeVisible();
+
+  // Type a title, then subscript the "2" in H2O with the toolbar.
+  await page.locator('.slide-frame .sc-el', { hasText: 'Click to add title' }).dblclick();
+  await page.keyboard.type('H2O');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.getByRole('button', { name: /^Subscript/ }).click();
+  await expect(page.locator('.slide-frame sub')).toHaveText('2');
+
+  // Change case from the "Aa" menu.
+  await page.keyboard.press('Control+a');
+  await page.getByRole('button', { name: /^More text options/ }).click();
+  await page.getByRole('button', { name: 'lowercase' }).click();
+  await expect(page.locator('.slide-frame .sc-text-editing')).toHaveText('h2o');
+  await page.keyboard.press('Escape');
+
+  // Insert → Symbol adds a text box with the symbol.
+  await page.getByRole('button', { name: 'Insert', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Symbol…' }).click();
+  await page.locator('.modal .seg').getByRole('button', { name: 'Math' }).click();
+  await page.locator('.symbol-grid').getByRole('button', { name: 'π' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  const symbol = page.locator('.slide-frame .sc-el.sc-text', { hasText: 'π' });
+  await expect(symbol).toBeVisible();
+
+  // Shape effects on the new text box.
+  await page.getByRole('button', { name: '✦ Effects' }).click();
+  await page.locator('.effects-pop').getByRole('button', { name: 'Soft' }).click();
+  await expect(symbol.locator('.sc-el-inner')).toHaveCSS('filter', /drop-shadow/);
+
+  // Link it to a web page (Ctrl+K).
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/example\.com/).fill('example.com');
+  await page.getByRole('button', { name: 'Insert link' }).click();
+  await expect(page.locator('.slide-frame .sc-el[data-link-url="https://example.com"]')).toHaveCount(1);
+
+  // View → Gridlines and the Selection Pane.
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Gridlines' }).click();
+  await expect(page.locator('.canvas-grid')).toBeVisible();
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Selection Pane' }).click();
+  await expect(page.getByRole('complementary', { name: 'Selection Pane' })).toContainText('Symbol');
+
+  // Review → Check accessibility opens the checker.
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Check accessibility…' }).click();
+  await expect(page.getByRole('dialog', { name: 'Accessibility checker' })).toBeVisible();
+});

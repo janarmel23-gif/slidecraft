@@ -83,6 +83,8 @@ export interface ElementBase {
   placeholder?: PlaceholderRole;
   link?: Link;
   effects?: Effects;
+  /** Alternative text read by screen readers (Review → Check Accessibility). */
+  alt?: string;
 }
 
 export interface TextStyle {
@@ -97,6 +99,10 @@ export interface TextStyle {
   verticalAlign: 'top' | 'middle' | 'bottom';
   lineHeight: number;
   letterSpacing: number;
+  /** Text columns (PowerPoint's Add or Remove Columns); 1 when unset. */
+  columns?: number;
+  /** Outline around each letter (WordArt-style text outline). */
+  outline?: { color: string; width: number };
 }
 
 export interface TextElement extends ElementBase {

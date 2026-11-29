@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useEditor } from '../../store/editorStore';
-import type { ChartElement, DrawingElement, IconElement, ImageElement, SlideElement, TableElement, WidgetElement } from '../../model/types';
+import type { ChartElement, DrawingElement, IconElement, ImageElement, MediaElement, SlideElement, TableElement, WidgetElement } from '../../model/types';
 import { activeCell } from '../../render/objects';
 import { openChartEditor } from '../objects/ChartEditor';
 import { useDismiss } from '../../ui/ContextMenu';
@@ -73,9 +73,27 @@ export function ObjectControls({ selected }: { selected: SlideElement[] }) {
       return <ImageControls el={el} />;
     case 'widget':
       return <WidgetControls el={el} />;
+    case 'video':
+    case 'audio':
+      return <MediaControls el={el} />;
     default:
       return null;
   }
+}
+
+// ------------------------------------------------------------------ Video & audio
+function MediaControls({ el }: { el: MediaElement }) {
+  const set = (patch: Partial<MediaElement>) => update([el.id], (x) => void Object.assign(x, patch));
+  return (
+    <>
+      <TbButton title="Start playing when the slide appears in the slide show" active={!!el.autoplay} onClick={() => set({ autoplay: !el.autoplay })}>
+        ▶ Play automatically
+      </TbButton>
+      <TbButton title="Play again from the start when it ends" active={!!el.loop} onClick={() => set({ loop: !el.loop })}>
+        🔁 Loop
+      </TbButton>
+    </>
+  );
 }
 
 // ------------------------------------------------------------------ Table

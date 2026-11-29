@@ -213,6 +213,8 @@ export function Dashboard() {
           </div>
         )}
       </section>
+
+      <footer className="dash-footer">Developed by: Jan Armel Java Ajeno</footer>
     </div>
   );
 }

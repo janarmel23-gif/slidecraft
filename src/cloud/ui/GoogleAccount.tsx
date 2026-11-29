@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { clientIdFromBuild, googleClientId, isValidClientId, setGoogleClientId, signIn, signOut, useGoogle } from '../google';
-import { fetchDriveFile, listDriveDecks } from '../driveActions';
+import { clientIdFromBuild, googleClientId, isValidClientId, preloadGoogle, setGoogleClientId, signIn, signOut, useGoogle } from '../google';
+import { backupAllToDrive, fetchDriveFile, listDriveDecks, setDriveAutoSave, useDriveSync } from '../driveActions';
+import { showNotice } from '../../io/pptx/browser';
 import { SLIDES_MIME, type DriveFile } from '../drive';
 import { importFile } from '../../io/pptx/browser';
 import { navigate } from '../../app/router';
@@ -58,12 +59,28 @@ export function GoogleAccount({ compact, light }: { compact?: boolean; light?: b
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(menu, ref, () => setMenu(false));
   const { start, dialog } = useGoogleSignIn();
+  const autoSave = useDriveSync((s) => s.enabled);
+  const [backingUp, setBackingUp] = useState<string | null>(null);
+  useEffect(() => preloadGoogle(), []);
+
+  const backup = async () => {
+    setMenu(false);
+    setBackingUp('Starting…');
+    try {
+      const { saved, failed } = await backupAllToDrive((done, total) => setBackingUp(`${done} of ${total}`));
+      showNotice(`Saved ${saved} design${saved === 1 ? '' : 's'} to your SlideCraft folder in Google Drive`, failed.length ? [`Could not save: ${failed.join(', ')}`] : [], failed.length ? 'info' : 'success');
+    } catch (e) {
+      showNotice('Could not save to Google Drive', [e instanceof Error ? e.message : String(e)], 'info');
+    } finally {
+      setBackingUp(null);
+    }
+  };
 
   if (!user) {
     return (
       <>
-        <button className={`google-btn ${light ? 'on-dark' : ''}`} disabled={busy} onClick={() => void start()} title={error ?? 'Optional: sign in to save presentations to your Google Drive'}>
-          <GoogleG /> {compact ? 'Sign in' : busy ? 'Signing in…' : 'Sign in with Google'}
+        <button className={`google-btn ${light ? 'on-dark' : ''}`} disabled={busy} onClick={() => void start()} title={error ?? 'Sign up or sign in with your Google account to save your work in Google Drive'}>
+          <GoogleG /> {busy ? 'Connecting…' : compact ? 'Sign in' : 'Continue with Google'}
         </button>
         {dialog}
       </>
@@ -89,6 +106,20 @@ export function GoogleAccount({ compact, light }: { compact?: boolean; light?: b
               <span className="muted small">Presentations you saved from SlideCraft</span>
             </span>
           </button>
+          <button role="menuitemcheckbox" aria-checked={autoSave} onClick={() => setDriveAutoSave(!autoSave)}>
+            <span className={`dd-icon ${autoSave ? 'drive' : 'off'}`}>{autoSave ? <Icon name="upload" size={16} /> : <GoogleG size={16} />}</span>
+            <span>
+              <strong>Save to Google Drive as I work {autoSave ? '· On' : '· Off'}</strong>
+              <span className="muted small">Each design you edit is saved to your SlideCraft folder in Drive</span>
+            </span>
+          </button>
+          <button role="menuitem" disabled={!!backingUp} onClick={() => void backup()}>
+            <span className="dd-icon drive"><Icon name="download" size={16} /></span>
+            <span>
+              <strong>{backingUp ? `Saving to Drive… ${backingUp}` : 'Save all my designs to Drive'}</strong>
+              <span className="muted small">Copy every presentation and design in this browser to Drive now</span>
+            </span>
+          </button>
           <button role="menuitem" onClick={() => { setMenu(false); signOut(); }}>
             <span className="dd-icon out"><Icon name="x" size={16} /></span>
             <span>
@@ -112,8 +143,8 @@ export function ConnectGoogleDialog({ onClose, onSaved }: { onClose: () => void;
     <Modal title="Connect Google sign-in" onClose={onClose}>
       <div className="connect-google">
         <p>
-          Signing in with Google is <strong>optional</strong>. It lets you save presentations to your own Google Drive. To switch it on for this site, add a free Google
-          OAuth Client ID (one-time setup by whoever hosts SlideCraft):
+          <strong>Continue with Google</strong> lets anyone sign up or sign in with their Google account and save presentations and designs straight to their own Google
+          Drive. To switch it on for this site, add a free Google OAuth Client ID (one-time setup by whoever hosts SlideCraft):
         </p>
         <ol>
           <li>
@@ -121,7 +152,8 @@ export function ConnectGoogleDialog({ onClose, onSaved }: { onClose: () => void;
             <strong>enable the Google Drive API</strong>.
           </li>
           <li>
-            Set up the <strong>OAuth consent screen</strong> (External) and add the scope <code>…/auth/drive.file</code>.
+            Set up the <strong>OAuth consent screen</strong> (Audience: External) and add the scope <code>…/auth/drive.file</code>. While the app is in
+            “Testing”, add each Google account that should sign in under <strong>Test users</strong>, or click <strong>Publish app</strong> so anyone can sign up.
           </li>
           <li>
             Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Credentials</a> → <strong>Create credentials → OAuth client ID</strong> →

@@ -72,6 +72,10 @@ export function textCss(style: TextStyle): CSSProperties {
     textAlign: style.align,
     lineHeight: style.lineHeight,
     letterSpacing: style.letterSpacing ? `${style.letterSpacing}px` : undefined,
+    ...(style.columns && style.columns > 1 ? ({ '--sc-cols': style.columns } as CSSProperties) : {}),
+    ...(style.outline
+      ? ({ WebkitTextStroke: `${style.outline.width}px ${style.outline.color}`, paintOrder: 'stroke fill' } as CSSProperties)
+      : {}),
     justifyContent:
       style.verticalAlign === 'middle'
         ? 'center'

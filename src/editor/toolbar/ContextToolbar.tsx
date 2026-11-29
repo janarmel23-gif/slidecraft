@@ -9,6 +9,8 @@ import { ObjectControls } from './ObjectControls';
 import { CopyStyleButton, PositionPopover } from '../tools/Tools';
 import { framePlan } from '../../model/frame';
 import { changeToFrame } from '../tools/frameActions';
+import { EffectsPopover, TextMoreMenu, TypingControls } from './TextFormatting';
+import { LinkButton } from '../tools/InsertMenu';
 
 export const FONTS = [
   'Inter',
@@ -240,8 +242,10 @@ function TextControls({ targets }: { targets: SlideElement[] }) {
       {isEditing && editor && (
         <>
           <Btn icon="rows" title="Bulleted list" active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()} />
+          <TypingControls editor={editor} />
         </>
       )}
+      <TextMoreMenu ids={ids} style={style} editor={isEditing ? editor : null} />
     </>
   );
 }
@@ -305,6 +309,8 @@ function CommonControls({ selected }: { selected: SlideElement[] }) {
     <>
       <AnimateButton />
       <PositionPopover />
+      <EffectsPopover selected={selected} />
+      <LinkButton />
       <CopyStyleButton />
       <Sep />
       <label className="tb-opacity" title="Transparency">

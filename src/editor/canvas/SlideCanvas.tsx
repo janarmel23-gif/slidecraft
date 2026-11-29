@@ -19,6 +19,7 @@ import { DrawOverlay, useDraw } from '../draw/DrawTool';
 import { openChartEditor } from '../objects/ChartEditor';
 import { clickNumbers } from '../../animation/schedule';
 import type { Slide } from '../../model/types';
+import { gridSize, useViewOptions } from '../viewOptions';
 
 /** PowerPoint-style order badges on animated elements (shown while the Animate panel is open). */
 function AnimBadges({ slide, scale }: { slide: Slide; scale: number }) {
@@ -87,6 +88,8 @@ export function SlideCanvas() {
   const fit = useEditor((s) => s.fit);
   const showAnimBadges = useEditor((s) => s.panel === 'animate');
   const drawing = useEditor((s) => s.panel === 'draw');
+  const { gridlines, guides, snapToGrid } = useViewOptions();
+  const grid = gridSize(deck.size.w);
   useEffect(() => {
     // Entering draw mode: clear the selection and start a fresh drawing.
     if (drawing) {
@@ -298,6 +301,22 @@ export function SlideCanvas() {
               />
             ))}
             </SlideNumberContext.Provider>
+            {gridlines && (
+              <div
+                className="canvas-grid"
+                aria-hidden="true"
+                style={{
+                  backgroundImage: `linear-gradient(to right, rgba(100,116,139,.35) ${1 / scale}px, transparent ${1 / scale}px), linear-gradient(to bottom, rgba(100,116,139,.35) ${1 / scale}px, transparent ${1 / scale}px)`,
+                  backgroundSize: `${grid}px ${grid}px`,
+                }}
+              />
+            )}
+            {guides && (
+              <>
+                <div className="canvas-guide v" aria-hidden="true" style={{ borderLeftWidth: 2 / scale }} />
+                <div className="canvas-guide h" aria-hidden="true" style={{ borderTopWidth: 2 / scale }} />
+              </>
+            )}
             {showAnimBadges && <AnimBadges slide={slide} scale={scale} />}
             {drawing && <DrawOverlay scale={scale} width={deck.size.w} height={deck.size.h} />}
             <Moveable
@@ -317,6 +336,8 @@ export function SlideCanvas() {
               snapRotationThreshold={4}
               isDisplaySnapDigit
               snapGap
+              snapGridWidth={gridlines && snapToGrid ? grid : 0}
+              snapGridHeight={gridlines && snapToGrid ? grid : 0}
               snapDirections={{ top: true, left: true, bottom: true, right: true, center: true, middle: true }}
               elementSnapDirections={{ top: true, left: true, bottom: true, right: true, center: true, middle: true }}
               verticalGuidelines={[0, deck.size.w / 2, deck.size.w]}

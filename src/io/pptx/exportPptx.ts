@@ -54,12 +54,23 @@ const SHAPE_MAP: Record<ShapeKind, string> = {
 };
 
 // ------------------------------------------------------------------ Text
+/** '#rrggbb' or 'rgb(r, g, b)' → 'RRGGBB' for PowerPoint. */
+function cssHex(c: string): string | undefined {
+  const hex = /^#([0-9a-f]{6})$/i.exec(c.trim());
+  if (hex) return hex[1].toUpperCase();
+  const rgb = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c);
+  return rgb ? rgb.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase() : undefined;
+}
+
 interface Marks {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
   strike?: boolean;
   href?: string;
+  sup?: boolean;
+  sub?: boolean;
+  highlight?: string;
 }
 
 /** Convert TipTap HTML into pptxgenjs text runs (paragraphs, bullets, numbering, marks, links). */
@@ -79,6 +90,9 @@ export function htmlToRuns(html: string, paragraphOpts: Partial<PptxGenJS.TextPr
             ...(marks.underline ? { underline: { style: 'sng' } } : {}),
             ...(marks.strike ? { strike: 'sngStrike' } : {}),
             ...(marks.href ? { hyperlink: { url: marks.href } } : {}),
+            ...(marks.sup ? { superscript: true } : {}),
+            ...(marks.sub ? { subscript: true } : {}),
+            ...(marks.highlight ? { highlight: marks.highlight } : {}),
           },
         });
       }
@@ -96,6 +110,9 @@ export function htmlToRuns(html: string, paragraphOpts: Partial<PptxGenJS.TextPr
     if (tag === 'u') next.underline = true;
     if (tag === 's' || tag === 'strike' || tag === 'del') next.strike = true;
     if (tag === 'a') next.href = node.getAttribute('href') ?? undefined;
+    if (tag === 'sup') next.sup = true;
+    if (tag === 'sub') next.sub = true;
+    if (tag === 'mark') next.highlight = cssHex((node as HTMLElement).style.backgroundColor) ?? 'FFFF00';
     node.childNodes.forEach((c) => inline(c, next, out));
   };
 

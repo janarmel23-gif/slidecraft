@@ -117,6 +117,13 @@ It runs entirely in your browser: no account, no server, nothing to install.
 - Opacity, layer order, lock, duplicate and delete, plus a right-click menu.
 - Unlimited undo/redo.
 
+**More PowerPoint tools**
+- **Font and paragraph** (while typing): superscript (Ctrl+.) and subscript (Ctrl+,), text highlight colours, numbered lists, increase/decrease list level. The **Aa** menu has *Change case* (Sentence case, lowercase, UPPERCASE, Capitalize Each Word, tOGGLE cASE), line spacing, character spacing, 1–3 text columns, text outline and *Clear all formatting*.
+- **Shape effects** for any object: shadow, glow (any colour), reflection and 3-D rotation.
+- **Insert** menu: text box, **links** (Ctrl+K) to a web page, an email address or another slide (they work in the slide show), **video** and **audio** (upload or a web link; they play in the slide show, with *Play automatically* and *Loop*), **symbols** (maths, Greek, arrows, fractions, currency…), **date & time**, **WordArt** (8 styles) and slide numbers.
+- **View** menu: Normal, Slide Sorter, Outline and Slide Master views, **gridlines** with *snap to grid*, centre **guides**, and the **Selection Pane** (select, rename, hide, lock and re-order every object on the slide).
+- **Review** menu: spell check as you type, and an **accessibility checker** (missing alt text, missing or duplicate slide titles, hard-to-read text contrast) where you can add alt text straight away.
+
 **Slides (PowerPoint-style)**
 - 7 built-in layouts with "Click to add…" placeholders: Title, Title & Content, Section Header, Two Content, Comparison, Title Only and Blank.
 - Change a slide's layout and keep its text.
@@ -209,10 +216,10 @@ The build uses relative paths and hash routing, so it works under any repository
 
 ## Google sign-in and Drive (optional)
 
-Signing in with Google is optional. When signed in, **Download → Save to Google Drive** saves the open deck as a SlideCraft project, a PowerPoint file or a **Google Slides** presentation. Files go into a "SlideCraft" folder, and saving again updates the same file. **Open from Google Drive** reopens them. SlideCraft asks only for the `drive.file` permission, so it can see only the files it created. Nothing loads from Google until the user clicks **Sign in with Google**.
+**Continue with Google** lets anyone sign up or sign in with their Google account (it is optional). While signed in, every presentation or design you edit is **saved to your Google Drive automatically** (a SlideCraft project in a "SlideCraft" folder; the top bar shows "Saved to Drive", and you can turn it off in the account menu). **Save all my designs to Drive** in the account menu copies everything in the browser at once. **Download → Save to Google Drive** saves the open deck as a SlideCraft project, a PowerPoint file or a **Google Slides** presentation. Files go into a "SlideCraft" folder, and saving again updates the same file. **Open from Google Drive** reopens them. SlideCraft asks only for the `drive.file` permission, so it can see only the files it created. Nothing loads from Google until the user clicks **Sign in with Google**.
 
 One-time setup by the person hosting the site:
-1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Google Drive API**.
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Google Drive API**. On the OAuth consent screen, either add each Google account under **Test users** or **Publish** the app so anyone can sign up.
 2. Configure the **OAuth consent screen** (External) and add the scope `.../auth/drive.file`.
 3. Go to **Credentials → Create credentials → OAuth client ID → Web application**. Add your origins under **Authorized JavaScript origins**: `http://localhost:5173` and `https://<your-user>.github.io`.
 4. Give the Client ID to the app:
@@ -235,20 +242,20 @@ One-time setup by the person hosting the site:
 |---|---|---|
 | 0 | Repo, tooling, CI, GitHub Pages deploy | ✅ Done |
 | 1 | Core editor: canvas, text, shapes, images, slides, layouts, sections, autosave, shortcuts | ✅ Done |
-| 2 | Formatting depth: ✅ Google Fonts, ✅ Find & Replace, ✅ Copy style, ✅ align/distribute · next: paragraph spacing, columns, WordArt effects, Selection Pane, rulers/guides | Partly done |
+| 2 | Formatting depth: ✅ Google Fonts, ✅ Find & Replace, ✅ Copy style, ✅ align/distribute, ✅ line & character spacing, ✅ columns, ✅ change case, ✅ superscript/subscript/highlight, ✅ WordArt & shape effects, ✅ Selection Pane, ✅ gridlines/guides · next: rulers, paragraph spacing before/after | Mostly done |
 | 3 | Design system: ✅ templates + generator, **Slide Master**, Brand Kit, Magic Resize · next: theme variants, Tidy Up | Mostly done |
-| 4 | Media: ✅ stock photos, icons, stickers, image crop/filters, tables, charts, QR codes, drawing, classroom activities · next: SmartArt, hyperlinks, audio/video | Mostly done |
+| 4 | Media: ✅ stock photos, icons, stickers, image crop/filters, tables, charts, QR codes, drawing, classroom activities · ✅ hyperlinks, ✅ audio/video, ✅ symbols, ✅ date & time · next: SmartArt, equations | Mostly done |
 | 5 | Motion: animations + Animation Pane, motion paths, transitions incl. **Morph** (Zoom links still to come) | ✅ Done |
 | 6 | Present: ✅ Slide Show, Presenter View, Autoplay, Present and record, countdown timer, rehearse timings, Outline view · next: Notes Page / Reading views | Mostly done |
 | 7 | Import/export: ✅ **PPTX import & export** (tables and charts included), PDF, PNG/JPG, standalone HTML player · next: MP4 video | Mostly done |
 | 8 | AI: ✅ built-in on-device AI (lesson writer, Magic Write, translate, speaker notes with custom prompts, Background Remover with bulk removal), optional Claude · next: Design Ideas, Magic Eraser | Partly done |
-| 9 | Review: ✅ comments · next: spell check, compare presentations, optional live co-authoring | Partly done |
+| 9 | Review: ✅ comments, ✅ spell check, ✅ accessibility checker · next: compare presentations, optional live co-authoring | Partly done |
 
 ### Known limitations (by design)
 - **CMYK export**: browsers can't produce true CMYK. Print PDFs will have bleed and crop marks instead.
 - **Generative image fill**: Magic Expand and Background Generator will use in-browser inpainting, not a generative image model.
 - **Built-in AI quality**: small on-device models write simple text and can get facts wrong. Always check content before teaching with it. The optional Claude mode writes better text.
-- **PPTX round-trip**: classroom activities export as text boxes (they're interactive only in SlideCraft and shared web pages). SmartArt and embedded video import as placeholders. Icons and drawings are exported as pictures. Animations are not written to .pptx yet. Flip, Cube, Spin, Swirl, Drop and Morph transitions are saved as Fade.
+- **PPTX round-trip**: classroom activities export as text boxes (they're interactive only in SlideCraft and shared web pages). SmartArt and embedded video import as placeholders. Icons and drawings are exported as pictures. Animations are not written to .pptx yet. Video and audio, text columns, text outlines and shape effects stay in SlideCraft (PowerPoint files get the rest of the slide). Flip, Cube, Spin, Swirl, Drop and Morph transitions are saved as Fade.
 
 ## Project structure
 
@@ -274,6 +281,10 @@ e2e/          Playwright end-to-end tests
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines.
+
+## Developer
+
+Developed by: Jan Armel Java Ajeno
 
 ## License
 

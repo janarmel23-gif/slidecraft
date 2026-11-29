@@ -1,7 +1,8 @@
-import { memo, type CSSProperties, type ReactNode } from 'react';
+import { memo, useContext, type CSSProperties, type ReactNode } from 'react';
 import type {
   ImageElement,
   LineElement,
+  MediaElement,
   ShapeElement,
   SlideElement,
   TextElement,
@@ -13,7 +14,7 @@ import { PLACEHOLDER_PROMPTS } from '../model/layouts';
 import { useAssetUrl } from '../storage/assets';
 import { effectsCss, filterCss, isEmptyHtml, textCss } from './styles';
 import { ChartContent, DrawingContent, IconContent, TableContent, usePageTokens } from './objects';
-import { WidgetContent } from './widgets';
+import { InteractiveContext, WidgetContent } from './widgets';
 
 export interface ElementViewProps {
   el: SlideElement;
@@ -60,6 +61,11 @@ export const ElementView = memo(function ElementView({
     <div
       className={classes.join(' ')}
       data-id={el.id}
+      data-link-url={el.link?.kind === 'url' ? el.link.href : undefined}
+      data-link-slide={el.link?.kind === 'slide' ? el.link.slideId : undefined}
+      data-link-nav={el.link?.kind === 'nav' ? el.link.to : undefined}
+      role={el.alt ? 'img' : undefined}
+      aria-label={el.alt || undefined}
       style={outer}
       onDoubleClick={onDoubleClick}
     >
@@ -93,6 +99,9 @@ function Content({ el, showPrompts, editingSlot, tableEditing, onTableCell }: Om
       return <DrawingContent el={el} />;
     case 'widget':
       return <WidgetContent el={el} />;
+    case 'video':
+    case 'audio':
+      return <MediaContent el={el} />;
     default:
       return (
         <div className="sc-unsupported">
@@ -212,7 +221,7 @@ function ImageContent({ el }: { el: ImageElement }) {
       {url ? (
         <img
           src={url}
-          alt={el.name}
+          alt={el.alt ?? el.name}
           draggable={false}
           style={{
             filter: filter || undefined,
@@ -236,6 +245,46 @@ function ImageContent({ el }: { el: ImageElement }) {
       ) : (
         <div className="sc-image-missing">Image</div>
       )}
+    </div>
+  );
+}
+
+/** Video and audio. They only play in the slide show (and shared pages); in the editor they are a still. */
+function MediaContent({ el }: { el: MediaElement }) {
+  const url = useAssetUrl(el.src);
+  const live = useContext(InteractiveContext);
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  if (el.type === 'audio') {
+    return (
+      <div className="sc-audio">
+        <span className="sc-audio-icon" aria-hidden="true">🔊</span>
+        {live && url ? (
+          <audio src={url} controls autoPlay={el.autoplay} loop={el.loop} onClick={stop} onPointerDown={stop} />
+        ) : (
+          <span className="sc-audio-name">{el.name}</span>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="sc-video">
+      {url ? (
+        <video
+          src={url}
+          poster={el.poster}
+          controls={live}
+          autoPlay={live && el.autoplay}
+          loop={el.loop}
+          muted={live && el.autoplay ? undefined : !live}
+          preload="metadata"
+          playsInline
+          onClick={live ? stop : undefined}
+          onPointerDown={live ? stop : undefined}
+        />
+      ) : (
+        <div className="sc-image-missing">Video</div>
+      )}
+      {!live && <span className="sc-video-badge" aria-hidden="true">▶</span>}
     </div>
   );
 }

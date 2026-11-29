@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getCurrentSlide, useEditor } from '../store/editorStore';
 import { db } from '../storage/db';
 import { startAutosave } from '../storage/autosave';
+import { startDriveSync } from '../cloud/driveActions';
 import { migrate } from '../model/migrations';
 import { navigate } from '../app/router';
 import { useShortcuts } from '../keyboard/useShortcuts';
@@ -24,6 +25,8 @@ import { ensureDeckFonts } from '../fonts/googleFonts';
 import { OutlineView } from './slides/OutlineView';
 import { NotesAiButton } from '../ai/NotesAiButton';
 import { BgStatus } from '../ai/bg/BgStatus';
+import { SelectionPane } from './panels/SelectionPane';
+import { useViewOptions } from './viewOptions';
 
 export function Editor({ deckId }: { deckId: string }) {
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
@@ -31,6 +34,7 @@ export function Editor({ deckId }: { deckId: string }) {
   const hasDeck = useEditor((s) => s.deck !== null);
   const presenting = useEditor((s) => s.presenting);
   const [notesOpen, setNotesOpen] = useState(false);
+  const selectionPane = useViewOptions((s) => s.selectionPane);
   useShortcuts();
 
   useEffect(() => {
@@ -42,7 +46,12 @@ export function Editor({ deckId }: { deckId: string }) {
       const deck = migrate(raw);
       ensureDeckFonts(deck);
       useEditor.getState().load(deck);
-      stop = startAutosave();
+      const stopLocal = startAutosave();
+      const stopDrive = startDriveSync();
+      stop = () => {
+        stopDrive();
+        stopLocal();
+      };
       setState('ready');
     });
     return () => {
@@ -81,6 +90,7 @@ export function Editor({ deckId }: { deckId: string }) {
             <SlideSorter />
           )}
         </main>
+        {selectionPane && (view === 'normal' || view === 'master') && <SelectionPane />}
         <CommentsDrawer />
       </div>
       <BottomBar notesOpen={notesOpen} onToggleNotes={() => setNotesOpen((o) => !o)} />

@@ -8,8 +8,9 @@ import { useDismiss } from '../ui/ContextMenu';
 import { downloadPptx, showNotice } from '../io/pptx/browser';
 import { useGoogle } from '../cloud/google';
 import { FileMenu, openTool } from './tools/Tools';
+import { InsertMenu, ReviewMenu, ViewMenu } from './tools/InsertMenu';
 import { PresentMenu } from '../present/PresentMenu';
-import { DRIVE_FORMATS, saveToDrive, useDriveBusy } from '../cloud/driveActions';
+import { DRIVE_FORMATS, reconnectDrive, saveToDrive, useDriveBusy, useDriveSync } from '../cloud/driveActions';
 import { GoogleAccount, GoogleG, useGoogleSignIn } from '../cloud/ui/GoogleAccount';
 import type { DriveFormat } from '../model/types';
 import { ExportHost, openExport, type ExportKind } from '../io/render/ExportDialog';
@@ -80,6 +81,17 @@ export function TopBar() {
     }
   };
   const lastSaved = driveLinks?.project?.savedAt;
+  const sync = useDriveSync();
+  const syncLabel =
+    sync.state === 'saving' || sync.state === 'pending'
+      ? 'Saving to Drive…'
+      : sync.state === 'saved'
+        ? 'Saved to Drive'
+        : sync.state === 'needs-auth'
+          ? 'Reconnect Drive'
+          : sync.state === 'error'
+            ? 'Drive save failed · Retry'
+            : null;
 
   return (
     <header className="topbar">
@@ -88,6 +100,9 @@ export function TopBar() {
         <span>Home</span>
       </button>
       <FileMenu />
+      <InsertMenu />
+      <ViewMenu />
+      <ReviewMenu />
       <div className="tb-divider" />
       <button className="top-icon" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => useEditor.getState().undo()}>
         <Icon name="undo" />
@@ -197,7 +212,18 @@ export function TopBar() {
           </div>
         )}
       </div>
-      {googleUser && driveLinks?.project && (
+      {googleUser && sync.enabled && syncLabel && (
+        <button
+          className={`drive-sync ${sync.state}`}
+          disabled={sync.state !== 'needs-auth' && sync.state !== 'error'}
+          title={sync.message ?? (sync.at ? `Last saved to Google Drive at ${new Date(sync.at).toLocaleTimeString()}` : 'Saving to your SlideCraft folder in Google Drive')}
+          onClick={() => void reconnectDrive()}
+          aria-live="polite"
+        >
+          <GoogleG size={14} /> {syncLabel}
+        </button>
+      )}
+      {googleUser && !sync.enabled && driveLinks?.project && (
         <button
           className="top-icon drive-quick"
           disabled={!!driveBusy}
