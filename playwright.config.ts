@@ -25,6 +25,6 @@ export default defineConfig({
     command: 'npm run build && npx vite preview --port 4173 --strictPort',
     url: 'http://localhost:4173',
     reuseExistingServer: !isCI,
-    timeout: 180_000,
+    timeout: 420_000,
   },
 });

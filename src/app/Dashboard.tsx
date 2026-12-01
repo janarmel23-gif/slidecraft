@@ -4,7 +4,8 @@ import { createPresentation, uid } from '../model/factories';
 import { migrate } from '../model/migrations';
 import type { Presentation } from '../model/types';
 import { SlideThumb } from '../render/SlideView';
-import { navigate } from './router';
+import { navigate, type Route } from './router';
+import { scrollToSection } from '../shell/scroll';
 import { ACCEPT_UPLOADS, importFile } from '../io/pptx/browser';
 import { useGoogle } from '../cloud/google';
 import { DriveFilesDialog, GoogleAccount, GoogleG } from '../cloud/ui/GoogleAccount';
@@ -16,7 +17,7 @@ import type { TemplateEntry } from '../templates/gallery';
 import type { LevelId } from '../templates/levels';
 import { FORMAT_GROUPS, formatLabel, formatsIn, type DesignFormat, type FormatGroup } from '../templates/designs/formats';
 
-export function Dashboard() {
+export function Dashboard({ route }: { route: Route }) {
   const [decks, setDecks] = useState<Presentation[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -46,6 +47,22 @@ export function Dashboard() {
     document.title = 'SlideCraft';
     void refresh();
   }, []);
+
+  // Sidebar and All tools links: #/templates, #/designs, #/create/Print.
+  const section = route.name === 'home' ? route.section : undefined;
+  const loaded = decks !== null;
+  useEffect(() => {
+    if (loaded) scrollToSection(section);
+  }, [section, loaded]);
+  const wanted = route.name === 'create' ? FORMAT_GROUPS.find((g) => g.id === route.id)?.id : undefined;
+  const [applied, setApplied] = useState<FormatGroup>();
+  if (wanted !== applied) {
+    setApplied(wanted);
+    if (wanted) {
+      setGroup(wanted);
+      setGalleryGroup(wanted);
+    }
+  }
 
   const create = async (fmt: DesignFormat) => {
     const deck = createPresentation({ size: { w: fmt.w, h: fmt.h }, title: fmt.group === 'Presentation' ? undefined : `Untitled ${fmt.name}` });
@@ -176,7 +193,7 @@ export function Dashboard() {
         {error && <p className="error">{error}</p>}
       </section>
 
-      <section className="dash-list">
+      <section className="dash-list" id="dash-templates">
         <h2>Templates</h2>
         <TemplateGallery group={galleryGroup} onGroupChange={setGalleryGroup} onPick={(entry, level) => setPreviewing({ entry, level })} />
       </section>
@@ -184,7 +201,7 @@ export function Dashboard() {
       {generating && <GenerateDialog onClose={() => setGenerating(false)} />}
       {driveOpen && <DriveFilesDialog onClose={() => setDriveOpen(false)} />}
 
-      <section className="dash-list">
+      <section className="dash-list" id="dash-designs">
         <h2>Your designs</h2>
         {decks === null ? (
           <p className="muted">Loading…</p>

@@ -7,6 +7,12 @@ It runs entirely in your browser: no account, no server, nothing to install.
 
 ## Features available now
 
+**Everything in one place**
+- **Sidebar** on every page except the editor: Home, All tools, Templates, Your designs, Statistical and your own projects. It collapses to icons, and becomes a bar at the bottom on phones.
+- **All tools** (`#/tools`): one searchable page with every design type, the generator, PowerPoint upload, Statistical and your own projects.
+- **Statistical** (`#/statistical`): the Statistical Report Workspace, built in. It turns Excel, CSV, JSON and PDF files into checked, interactive reports. Work stays open when you switch pages.
+- **My projects**: add the web address of any website or system of yours. It is saved in your browser only, and opens in a new tab or inside the page.
+
 **PowerPoint import and export**
 - **Upload a .pptx**: use the button, or drag it onto the home page. The importer converts:
   - Text (with placeholder, layout and master inheritance, bullets, links)
@@ -192,7 +198,7 @@ It runs entirely in your browser: no account, no server, nothing to install.
 
 ## Run it locally
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+You need [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
 npm install
@@ -209,6 +215,17 @@ Then open http://localhost:5173.
 | `npm run lint` | Lint with ESLint |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` | Production build into `dist/` |
+
+## The Statistical app
+
+`apps/statistical` is a copy of the Statistical Report Workspace with its own packages. `npm run build` builds it into `dist/statistical/`; `npm run dev` builds it once if it is missing.
+
+| Command | What it does |
+|---|---|
+| `npm run sync:statistical` | Copy the latest version from `D:/Statistical` (or another folder: `npm run sync:statistical -- "E:/Folder"`). The original is never changed |
+| `npm run build:statistical` | Rebuild it |
+
+The copy differs in two places, applied by `scripts/sync-statistical.mjs`: pages of the same website may show it, and its offline cache clean-up leaves SlideCraft's caches alone. It keeps its own license: see [apps/statistical/LICENSE](apps/statistical/LICENSE). SlideCraft's MIT license does not cover it.
 
 ## Publish on GitHub Pages (free hosting)
 

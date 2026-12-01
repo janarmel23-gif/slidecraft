@@ -6,6 +6,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: './',
   plugins: [react()],
+  // Only scan this app's page; apps/statistical has its own packages and build.
+  optimizeDeps: { entries: ['index.html'] },
   // The editor chunk (TipTap + Moveable) is lazy-loaded, so a larger size is expected there.
   build: { chunkSizeWarningLimit: 900 },
   test: {

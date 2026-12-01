@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "description": "A Canva-easy presentation editor with PowerPoint power features. Runs in the browser.",
   "scripts": {
-    "dev": "npm run build:player && vite",
-    "build": "tsc --noEmit && npm run build:player && vite build",
+    "dev": "npm run build:player && npm run build:statistical -- --if-missing && vite",
+    "build": "tsc --noEmit && npm run build:player && npm run build:statistical && vite build",
     "build:player": "vite build -c vite.player.config.ts --logLevel warn",
+    "build:statistical": "node scripts/build-statistical.mjs",
+    "sync:statistical": "node scripts/sync-statistical.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -63,7 +65,7 @@
   },
   "private": true,
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "overrides": {
     "image-size": "^2.2.0"

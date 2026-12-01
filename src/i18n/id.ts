@@ -483,6 +483,38 @@ export const ID: Record<string, string> = {
   'Collages, frames and photo layouts': 'Kolase, bingkai, dan tata letak foto',
   'App language': 'Bahasa aplikasi',
 
+  // ---- Sidebar and All tools
+  Menu: 'Menu',
+  Apps: 'Aplikasi',
+  'All tools': 'Semua alat',
+  Statistical: 'Statistik',
+  'My projects': 'Proyek saya',
+  'Add a project': 'Tambah proyek',
+  'Edit project': 'Edit proyek',
+  'Collapse sidebar': 'Ciutkan bilah sisi',
+  'Expand sidebar': 'Luaskan bilah sisi',
+  'Open in a new tab': 'Buka di tab baru',
+  'All the tools you want are here': 'Semua alat yang Anda inginkan ada di sini',
+  'Designs, presentations, statistical reports and your own projects in one place.': 'Desain, presentasi, laporan statistik, dan proyek Anda di satu tempat.',
+  'Search tools': 'Cari alat',
+  'Search tools (e.g. report, poster, excel, video)': 'Cari alat (mis. laporan, poster, excel, video)',
+  'Tool categories': 'Kategori alat',
+  'Reports & statistics': 'Laporan & statistik',
+  'Presentations & files': 'Presentasi & file',
+  'Turn Excel, CSV and PDF files into checked, interactive reports. Download as Excel, PowerPoint, PDF or video.':
+    'Ubah file Excel, CSV, dan PDF menjadi laporan interaktif yang telah diperiksa. Unduh sebagai Excel, PowerPoint, PDF, atau video.',
+  'Type a topic and get a full deck, with AI writing if you want it': 'Ketik topik dan dapatkan presentasi lengkap, dengan tulisan AI jika diinginkan',
+  'Open a .pptx or SlideCraft project file and edit it': 'Buka file .pptx atau proyek SlideCraft lalu edit',
+  'Ready-made designs for slides, posts, print, lessons and more': 'Desain siap pakai untuk slide, postingan, cetak, pelajaran, dan lainnya',
+  'Everything you made, saved in this browser': 'Semua yang Anda buat, tersimpan di browser ini',
+  'Put any website or system of yours here and in the sidebar': 'Taruh situs atau sistem Anda di sini dan di bilah sisi',
+  'No tools match. Try another word.': 'Tidak ada alat yang cocok. Coba kata lain.',
+  'Web address': 'Alamat web',
+  'Description (optional)': 'Deskripsi (opsional)',
+  'Open it inside this page': 'Buka di dalam halaman ini',
+  'Type a name.': 'Ketik nama.',
+  'Your projects are saved in this browser only. Nobody else sees them.': 'Proyek Anda hanya tersimpan di browser ini. Orang lain tidak melihatnya.',
+
 };
 
 /** Text with numbers in it. */

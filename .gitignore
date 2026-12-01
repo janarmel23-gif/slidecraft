@@ -2,6 +2,7 @@
 node_modules/
 dist/
 public/player/
+public/statistical/
 coverage/
 
 # Secrets: never commit API keys. Keys are entered at runtime in Settings.
