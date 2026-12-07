@@ -1,6 +1,6 @@
 // Created by Jan Armel Java Ajeno. Copyright (c) 2026. All rights reserved.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, BarChart3, CheckCircle2, FileSpreadsheet, FileUp, ListChecks, Pencil, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { ArrowRight, BarChart3, CheckCircle2, FileSpreadsheet, FileUp, ListChecks, Pencil, ShieldCheck, Trash2, Upload, Users } from 'lucide-react';
 import { LEVEL_NAMES, SAMPLES, sampleGuideId } from '../core/samples';
 import { ACCEPT } from '../ingest';
 import { deleteProject, listProjects, loadProject, renameSavedProject, type ProjectSummary } from '../state/persist';
@@ -28,6 +28,7 @@ export function Home() {
   const toast = useStore((s) => s.toast);
   const autoMode = useStore((s) => s.autoMode);
   const setAutoMode = useStore((s) => s.setAutoMode);
+  const openDar = useStore((s) => s.openDar);
   const [drag, setDrag] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [recent, setRecent] = useState<ProjectSummary[]>([]);
@@ -61,6 +62,13 @@ export function Home() {
         </section>
 
         <section className="home-grid">
+          <div className="home-dar">
+            <span>
+              <b><Users size={16} /> MSW Statistical Reports</b>
+              <p>Drop many monthly Excel files at once: report workbooks or the NEW and OLD patient responses. Files of the same month are combined, addresses are matched in every report, blank and N/A entries are not counted, and every Medical Social Worker is compared month by month.</p>
+            </span>
+            <button className="btn primary" onClick={() => openDar([])}>Open statistical reports <ArrowRight size={16} /></button>
+          </div>
           <div
             className={`drop ${drag ? 'over' : ''}`}
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}

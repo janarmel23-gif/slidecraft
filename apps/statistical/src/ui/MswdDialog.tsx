@@ -1,6 +1,6 @@
 // Created by Jan Armel Java Ajeno. Copyright (c) 2026. All rights reserved.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, BrainCircuit, CheckCircle2, FileSpreadsheet, Info, MonitorPlay, Plus, Trash2, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BarChart3, BrainCircuit, CheckCircle2, FileSpreadsheet, Info, MonitorPlay, Plus, Trash2, XCircle } from 'lucide-react';
 import {
   checkReport, CLASSES, compareWithSheet, computeReport, detectColumns, FIELD_LABELS, lineValues, missingRequired, overallLabel,
   PATIENT_TYPES, planEntryCleanup, prepare, withMerges, workerChecks, workerNames, type MswdCheck, type MswdColumns, type MswdField,
@@ -56,6 +56,7 @@ function CheckIcon({ level }: { level: MswdCheck['level'] }) {
 /** `initial` holds the files dropped on the home page, so the report is ready when the dialog opens. */
 export default function MswdDialog({ onClose, initial }: { onClose: () => void; initial?: { tables: RawTable[]; grid?: RawCell[][] } }) {
   const confirmImport = useStore((s) => s.confirmImport);
+  const openDar = useStore((s) => s.openDar);
   const [items, setItems] = useState<Item[]>(() => {
     if (!initial) return [];
     const byFile = new Map<string, RawTable[]>();
@@ -164,6 +165,7 @@ export default function MswdDialog({ onClose, initial }: { onClose: () => void; 
 
   return (
     <Modal wide title="MSWD performance report" onClose={onClose} footer={result ? <>
+      <button className="btn" disabled={Boolean(busy)} onClick={() => openDar(items.map((it) => ({ key: it.key, fileName: it.fileName, tables: it.tables })))} title="Overview, demographics, geography, services, encoding audit, and MSW performance compared month by month"><BarChart3 size={15} /> Statistical reports</button>
       <button className="btn" disabled={Boolean(busy)} onClick={() => setBriefing(true)} title="A narrated, animated briefing of the latest month"><MonitorPlay size={15} /> Present briefing</button>
       <button className="btn" disabled={Boolean(busy)} onClick={openWorkspace}>Open in workspace <ArrowRight size={15} /></button>
       <button className="btn primary" disabled={Boolean(busy)} onClick={() => void download()}><FileSpreadsheet size={15} /> Download Excel report</button>
@@ -289,7 +291,7 @@ export default function MswdDialog({ onClose, initial }: { onClose: () => void; 
           <div className="mini-table mswd-table">
             <table>
               <thead>
-                <tr><th rowSpan={2}>RSW names</th><th rowSpan={2} className="num">Total patient catered</th><th colSpan={4} className="grp t">Type of patient</th><th colSpan={5} className="grp c">Classification</th><th colSpan={5} className="grp m">Misspellings</th><th colSpan={2} className="grp p">Patient type</th><th rowSpan={2} className="num">Rank</th></tr>
+                <tr><th rowSpan={2}>RSW names</th><th rowSpan={2} className="num">Total patient catered</th><th colSpan={4} className="grp t">Type of patient</th><th colSpan={CLASSES.length} className="grp c" title="Blank and N/A are not counted">Classification</th><th colSpan={5} className="grp m">Misspellings</th><th colSpan={2} className="grp p">Patient type</th><th rowSpan={2} className="num">Rank</th></tr>
                 <tr>{[...PATIENT_TYPES, ...CLASSES, 'Brgy', 'Mun', 'Prov', 'Reg', 'Total', 'New', 'Old'].map((h) => <th key={h} className="num">{h}</th>)}</tr>
               </thead>
               <tbody>
