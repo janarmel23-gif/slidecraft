@@ -181,10 +181,20 @@ function performanceSheet(x: Context): XSheet {
   const masterOf = (f: keyof Prepared['cols']) => x.master(f);
   const monthCol = masterOf('month');
   const workerCol = masterOf('worker');
+  // Column positions. Classification has no N/A column: blank and N/A are never counted.
+  const CL = 6; // first classification column
+  const CE = CL + CLASSES.length; // first misspelling column
+  const CT = CE + ERROR_FIELDS.length; // misspelling TOTAL
+  const CN = CT + 1; // NEW
+  const CO = CT + 2; // OLD
+  const CR = CO + 1; // RANK
+  const CS = CR + 1; // SCHEDULE
+  const CH = CS + 1; // hidden sorted names, then their totals, then the unique ranks
+  const CU = CH + 2;
 
   g.put(0, 0, report.title, st.title);
   g.heights.set(0, 24);
-  merges.push(area(0, 0, 0, 18));
+  merges.push(area(0, 0, 0, CR));
   g.put(2, 0, `MOST PATIENTS CATERED ${EM} TOP RSW PER MONTH`, st.gold);
   merges.push(area(2, 0, 2, 3));
   ['MONTH', 'TOP RSW (MOST PATIENTS CATERED)', 'PATIENTS', 'MONTH TOTAL'].forEach((h, c) => g.put(3, c, h, st.goldSmall));
@@ -199,19 +209,19 @@ function performanceSheet(x: Context): XSheet {
     const month = b.label;
     g.put(t, 0, isOverall ? overallTitle(report.months) : `MSWD PERFORMANCE ${EM} ${month}`, st.blockTitle);
     g.heights.set(t, 32);
-    merges.push(area(t, 0, t, 18));
+    merges.push(area(t, 0, t, CR));
     g.put(t + 1, 0, 'RSW NAMES', st.navy); g.put(t + 2, 0, null, st.navy); merges.push(area(t + 1, 0, t + 2, 0));
     g.put(t + 1, 1, 'TOTAL PATIENT CATERED', st.navy); g.put(t + 2, 1, null, st.navy); merges.push(area(t + 1, 1, t + 2, 1));
     const groups: [string, number, number, number, number][] = [
-      ['TYPE OF PATIENT', 2, 5, st.blue, st.blueSmall], ['CLASSIFICATION', 6, 10, st.green, st.greenSmall],
-      ['MISSPELLINGS IN BARANGAY, MUNICIPALITY, PROVINCE & REGION', 11, 15, st.red, st.redSmall], ['PATIENT TYPE', 16, 17, st.brown, st.brownSmall],
+      ['TYPE OF PATIENT', 2, CL - 1, st.blue, st.blueSmall], ['CLASSIFICATION', CL, CE - 1, st.green, st.greenSmall],
+      ['MISSPELLINGS IN BARANGAY, MUNICIPALITY, PROVINCE & REGION', CE, CT, st.red, st.redSmall], ['PATIENT TYPE', CN, CO, st.brown, st.brownSmall],
     ];
     for (const [name, c1, c2, big] of groups) { for (let c = c1; c <= c2; c++) g.put(t + 1, c, c === c1 ? name : null, big); merges.push(area(t + 1, c1, t + 1, c2)); }
     const subs = [...PATIENT_TYPES, ...CLASSES, 'Barangay', 'Municipality', 'Province', 'Region', 'TOTAL', 'NEW', 'OLD'];
-    subs.forEach((s, k) => { const c = 2 + k; const small = c <= 5 ? st.blueSmall : c <= 10 ? st.greenSmall : c <= 15 ? st.redSmall : st.brownSmall; g.put(t + 2, c, s, small); });
-    g.put(t + 1, 18, 'RANK', st.navy); g.put(t + 2, 18, null, st.navy); merges.push(area(t + 1, 18, t + 2, 18));
-    g.put(t + 1, 19, 'SCHEDULE (7-3, 3-11, 11-7)', st.navy); g.put(t + 2, 19, null, st.navy); merges.push(area(t + 1, 19, t + 2, 19));
-    g.put(t + 1, 20, isOverall ? 'OVERALL' : (month ?? '').split(' ')[0], st.helperHead);
+    subs.forEach((s, k) => { const c = 2 + k; const small = c < CL ? st.blueSmall : c < CE ? st.greenSmall : c <= CT ? st.redSmall : st.brownSmall; g.put(t + 2, c, s, small); });
+    g.put(t + 1, CR, 'RANK', st.navy); g.put(t + 2, CR, null, st.navy); merges.push(area(t + 1, CR, t + 2, CR));
+    g.put(t + 1, CS, 'SCHEDULE (7-3, 3-11, 11-7)', st.navy); g.put(t + 2, CS, null, st.navy); merges.push(area(t + 1, CS, t + 2, CS));
+    g.put(t + 1, CH, isOverall ? 'OVERALL' : (month ?? '').split(' ')[0], st.helperHead);
 
     const crit = (extra: string) => {
       const parts = [isOverall || !monthCol ? null : `${monthCol},${str(month!)}`, workerCol ? `${workerCol},$A${'{R}'}` : null, extra || null].filter(Boolean);
@@ -223,7 +233,7 @@ function performanceSheet(x: Context): XSheet {
     const ptCol = masterOf('patientType');
     const errCols = ERROR_FIELDS.map((f) => masterOf(f));
     const totalErrCol = masterOf('totalErrors');
-    // Unique ranks decide the hidden sorted list in columns U and V, ties keeping the alphabetical order.
+    // Unique ranks decide the hidden sorted list of names and totals, ties keeping the alphabetical order.
     const order = b.lines.map((l, k) => ({ l, k })).sort((a, c) => c.l.total - a.l.total || a.k - c.k);
     b.lines.forEach((l, k) => {
       const r = first + k;
@@ -233,24 +243,24 @@ function performanceSheet(x: Context): XSheet {
       g.put(r, 0, l.name, st.name);
       put(1, countF(null, null), l.total);
       PATIENT_TYPES.forEach((tp, j) => put(2 + j, typeCol ? countF(typeCol, str(tp)) : null, l.types[j]));
-      CLASSES.forEach((cl, j) => put(6 + j, classCol ? countF(classCol, str(cl)) : null, l.classes[j]));
-      errCols.forEach((ec, j) => put(11 + j, ec ? countF(ec, '"?*"') : null, l.errors[j]));
-      put(15, totalErrCol && workerCol ? `SUMIFS(${totalErrCol},${crit('')})` : null, l.errorTotal);
-      put(16, ptCol ? countF(ptCol, '"NEW"') : null, l.newPatients);
-      put(17, ptCol ? countF(ptCol, '"OLD"') : null, l.oldPatients);
-      g.f(r, 18, `RANK($B${R},${span(first, 1, last, 1)})`, l.rank, st.count);
-      g.put(r, 19, null, st.blank);
+      CLASSES.forEach((cl, j) => put(CL + j, classCol ? countF(classCol, str(cl)) : null, l.classes[j]));
+      errCols.forEach((ec, j) => put(CE + j, ec ? countF(ec, '"?*"') : null, l.errors[j]));
+      put(CT, totalErrCol && workerCol ? `SUMIFS(${totalErrCol},${crit('')})` : null, l.errorTotal);
+      put(CN, ptCol ? countF(ptCol, '"NEW"') : null, l.newPatients);
+      put(CO, ptCol ? countF(ptCol, '"OLD"') : null, l.oldPatients);
+      g.f(r, CR, `RANK($B${R},${span(first, 1, last, 1)})`, l.rank, st.count);
+      g.put(r, CS, null, st.blank);
       const unique = order.findIndex((o) => o.k === k) + 1;
-      g.f(r, 22, `COUNTIF(${span(first, 1, last, 1)},">"&$B${R})+COUNTIF(${abs(first, 1)}:$B${R},$B${R})`, unique);
+      g.f(r, CU, `COUNTIF(${span(first, 1, last, 1)},">"&$B${R})+COUNTIF(${abs(first, 1)}:$B${R},$B${R})`, unique);
       const sorted = order[k];
-      g.f(t + 2 + k, 20, `INDEX(${span(first, 0, last, 0)},MATCH(${k + 1},${span(first, 22, last, 22)},0))`, sorted.l.name);
-      g.f(t + 2 + k, 21, `INDEX(${span(first, 1, last, 1)},MATCH(${k + 1},${span(first, 22, last, 22)},0))`, sorted.l.total);
+      g.f(t + 2 + k, CH, `INDEX(${span(first, 0, last, 0)},MATCH(${k + 1},${span(first, CU, last, CU)},0))`, sorted.l.name);
+      g.f(t + 2 + k, CH + 1, `INDEX(${span(first, 1, last, 1)},MATCH(${k + 1},${span(first, CU, last, CU)},0))`, sorted.l.total);
     });
     const tr = last + 1;
     g.put(tr, 0, 'TOTAL', st.totalName);
     lineValues(b.total).forEach((v, j) => g.f(tr, 1 + j, `SUM(${area(first, 1 + j, last, 1 + j)})`, v, st.totalCount));
-    g.put(tr, 18, null, st.totalCount);
-    if (W) rules.push({ type: 'expression', ref: area(first, 0, last, 18), formula: `AND($B${first + 1}>0,$B${first + 1}=MAX(${span(first, 1, last, 1)}))`, style: { bold: true, fill: 'FFE699' } });
+    g.put(tr, CR, null, st.totalCount);
+    if (W) rules.push({ type: 'expression', ref: area(first, 0, last, CR), formula: `AND($B${first + 1}>0,$B${first + 1}=MAX(${span(first, 1, last, 1)}))`, style: { bold: true, fill: 'FFE699' } });
 
     // Summary row at the top of the sheet.
     const sr = 4 + i;
@@ -261,9 +271,9 @@ function performanceSheet(x: Context): XSheet {
     g.f(sr, 3, `SUM(${span(first, 1, last, 1)})`, b.total.total, st.summaryNumber);
   });
 
-  const widths = [32, 30, 11, 11, 11, 11.57, 11, 11, 11, 11, 11, 11, 11, 11, 11, 9, 11, 11, 7, 12, 33, 8, 9];
+  const widths = [32, 30, 11, 11, 11, 11.57, ...CLASSES.map(() => 11), ...ERROR_FIELDS.map(() => 11), 9, 11, 11, 7, 12, 33, 8, 9];
   // The misspelling columns and the sorting helpers are hidden, as in the original workbook.
-  const hiddenCols = new Set([11, 12, 13, 14, 15, 20, 21, 22]);
+  const hiddenCols = new Set([...ERROR_FIELDS.map((_, j) => CE + j), CT, CH, CH + 1, CU]);
   return {
     name: NAMES.performance, rows: g.out(), merges, rules, freeze: { rows: 0, cols: 1 },
     cols: widths.map((width, c) => ({ width, hidden: hiddenCols.has(c) })),
