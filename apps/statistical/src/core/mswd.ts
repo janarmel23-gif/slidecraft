@@ -25,7 +25,7 @@ export type MswdColumns = Partial<Record<MswdField, number>>;
 
 export const FIELD_LABELS: Record<MswdField, string> = {
   month: 'Month', date: 'Date of service', timestamp: 'Timestamp', worker: 'Medical Social Worker (RSW)', patientType: 'Patient type (NEW or OLD)',
-  patientStatus: 'Patient status (New or Old)', typeOfPatient: 'Type of patient (ER, ER/ED, OP, IP)', classification: 'Classification (B, C1, C2, C3, N/A)',
+  patientStatus: 'Patient status (New or Old)', typeOfPatient: 'Type of patient (ER, ER/ED, OP, IP)', classification: 'Classification (B, C1, C2, C3; N/A not counted)',
   service: 'Service', hospitalNo: 'Hospital No.',
   barangay: 'Barangay', municipality: 'Municipality', province: 'Province', region: 'Region',
   barangayError: 'Barangay Error', municipalityError: 'Municipality Error', provinceError: 'Province Error', regionError: 'Region Error', totalErrors: 'Total Place-Name Errors',
@@ -433,7 +433,8 @@ export function prepare(headers: string[], rows: RawCell[][], cols: MswdColumns,
 /* ---------- Counting ---------- */
 
 export const PATIENT_TYPES = ['ER', 'ER/ED', 'OP', 'IP'] as const;
-export const CLASSES = ['B', 'C1', 'C2', 'C3', 'N/A'] as const;
+/** N/A is a valid answer but is never counted, so it has no column (see `isNotCounted`). */
+export const CLASSES = ['B', 'C1', 'C2', 'C3'] as const;
 export const ERROR_FIELDS = ['barangayError', 'municipalityError', 'provinceError', 'regionError'] as const;
 
 export interface MswdLine {
@@ -465,8 +466,12 @@ export interface MswdReport {
 const text = (v: RawCell) => (typeof v === 'string' ? v.toUpperCase() : null);
 const filled = (v: RawCell) => typeof v === 'string' && v.length > 0;
 
+/** Blank and not-applicable entries are never counted in any table: N/A, NA, None, -, (blank), Unspecified. */
+const NOT_COUNTED = /^(N\s*\/\s*A|N\.?\s*A\.?|#N\/A|NONE|NULL|NIL|-+|—|–|\(?BLANK\)?|NOT APPLICABLE|NOT SPECIFIED|UNSPECIFIED|UNKNOWN|NO DATA|\.+)$/i;
+export const isNotCounted = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' && (v.trim() === '' || NOT_COUNTED.test(v.trim())));
+
 function emptyLine(name: string): MswdLine {
-  return { name, total: 0, types: [0, 0, 0, 0], classes: [0, 0, 0, 0, 0], errors: [0, 0, 0, 0], errorTotal: 0, newPatients: 0, oldPatients: 0, rank: 0 };
+  return { name, total: 0, types: [0, 0, 0, 0], classes: CLASSES.map(() => 0), errors: [0, 0, 0, 0], errorTotal: 0, newPatients: 0, oldPatients: 0, rank: 0 };
 }
 
 /** Workers in the order the report lists them: alphabetical, as in the original workbook. */
@@ -600,14 +605,17 @@ export function checkReport(p: Prepared, report: MswdReport): MswdCheck[] {
 
   // 2. Column groups that do not add up to the total, and why.
   const counted = p.rows.filter(isKnown);
-  const group = (field: MswdField, allowed: readonly string[], name: string) => {
+  const group = (field: MswdField, allowed: readonly string[], name: string, skipNotCounted = false) => {
     if (c[field] === undefined) { checks.push({ level: 'warn', title: `No ${name} column was found`, detail: `The ${name} columns of the report are left at zero.` }); return; }
-    const out = counted.filter((r) => !allowed.includes(text(r[c[field]!]) ?? '\u0000'));
-    if (!out.length) checks.push({ level: 'good', title: `${name}: every row is ${allowed.join(', ')}` });
+    // Blank and N/A answers are left out on purpose, so they are reported as information, not as a problem.
+    const skipped = skipNotCounted ? counted.filter((r) => isNotCounted(r[c[field]!])) : [];
+    if (skipped.length) checks.push({ level: 'info', title: `${name}: ${plural(skipped.length, 'blank or N/A row')} ${skipped.length === 1 ? 'is' : 'are'} not counted`, detail: `Blank and N/A are never counted, so the ${name} columns add up to less than TOTAL PATIENT CATERED.`, items: tally(skipped, (r) => shown(r[c[field]!])).slice(0, 12) });
+    const out = counted.filter((r) => !(skipNotCounted && isNotCounted(r[c[field]!])) && !allowed.includes(text(r[c[field]!]) ?? '\u0000'));
+    if (!out.length) checks.push({ level: 'good', title: `${name}: every ${skipped.length ? 'counted ' : ''}row is ${allowed.join(', ')}` });
     else checks.push({ level: 'warn', title: `${name}: ${plural(out.length, 'row')} ${out.length === 1 ? 'is' : 'are'} not ${allowed.join(', ')}`, detail: `These rows are in TOTAL PATIENT CATERED but in none of the ${name} columns, so that group adds up to ${(overall.total.total - out.length).toLocaleString('en-US')}.`, items: tally(out, (r) => shown(r[c[field]!])).slice(0, 12) });
   };
   group('typeOfPatient', PATIENT_TYPES, 'Type of patient');
-  group('classification', CLASSES, 'Classification');
+  group('classification', CLASSES, 'Classification', true);
   group('patientType', ['NEW', 'OLD'], 'Patient type');
 
   // 3. Month labels against dates. Rows encoded early in the next month are normal, so this is information only.
@@ -825,7 +833,7 @@ export function misspellingAudit(p: Prepared): AuditLine[] {
 
 export interface Mismatch { block: string; name: string; column: string; sheet: number | null; computed: number }
 
-export const COLUMN_NAMES = ['TOTAL PATIENT CATERED', 'ER', 'ER/ED', 'OP', 'IP', 'B', 'C1', 'C2', 'C3', 'N/A', 'Barangay', 'Municipality', 'Province', 'Region', 'TOTAL', 'NEW', 'OLD'];
+export const COLUMN_NAMES = ['TOTAL PATIENT CATERED', ...PATIENT_TYPES, ...CLASSES, 'Barangay', 'Municipality', 'Province', 'Region', 'TOTAL', 'NEW', 'OLD'];
 export const lineValues = (l: MswdLine) => [l.total, ...l.types, ...l.classes, ...l.errors, l.errorTotal, l.newPatients, l.oldPatients];
 
 /**
@@ -844,12 +852,18 @@ export function compareWithSheet(grid: RawCell[][], report: MswdReport): { check
     if (!block) continue;
     blocks++;
     const lines = new Map(block.lines.map((l) => [l.name.toUpperCase(), l]));
+    // Columns are found by their headers, so a sheet made before N/A was dropped (with an N/A column) still lines up.
+    const at = new Map<string, number>();
+    for (let h = r + 1; h <= Math.min(grid.length - 1, r + 2); h++) {
+      (grid[h] ?? []).forEach((v, c) => { const key = typeof v === 'string' ? v.trim().toUpperCase() : ''; if (key && c > 0 && !at.has(key)) at.set(key, c); });
+    }
+    const colOf = (j: number) => at.get(COLUMN_NAMES[j].toUpperCase()) ?? 1 + j;
     for (let k = r + 1; k < Math.min(grid.length, r + 6 + block.lines.length); k++) {
       const name = typeof grid[k]?.[0] === 'string' ? (grid[k][0] as string).trim().toUpperCase() : '';
       const line = lines.get(name);
       if (!line) continue;
       lineValues(line).forEach((computed, j) => {
-        const v = grid[k][1 + j];
+        const v = grid[k][colOf(j)];
         const sheet = typeof v === 'number' ? v : v === null || v === undefined || v === '' ? null : Number(v);
         checked++;
         if (sheet !== computed && !(sheet === null && computed === 0)) mismatches.push({ block: block.title, name: line.name, column: COLUMN_NAMES[j], sheet: Number.isFinite(sheet as number) ? sheet : null, computed });
