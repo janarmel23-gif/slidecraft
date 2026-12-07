@@ -1,6 +1,6 @@
 // Created by Jan Armel Java Ajeno. Copyright (c) 2026. All rights reserved.
 import { describe, expect, it } from 'vitest';
-import { barangayCanonicalizer, matchProvince, mergeAddressCounts, normalizeAddress, parseRegion } from '../src/core/address';
+import { barangayCanonicalizer, changeKind, matchProvince, mergeAddressCounts, normalizeAddress, parseRegion } from '../src/core/address';
 import { combinePeriods, computeDar, isNotCounted, pickPeriods, readDarWorkbook, type DarPeriod } from '../src/core/dar';
 import { compareMonths } from '../src/core/mswPerformance';
 import type { RawCell } from '../src/core/types';
@@ -41,6 +41,37 @@ describe('addresses are written one way in every report', () => {
   });
 });
 
+describe('addresses are checked against the places of the Philippines', () => {
+  it('corrects typing slips to the official town name', () => {
+    expect(normalizeAddress({ municipality: 'BAROTAC NUEBO', province: 'ILOILO' }).municipality).toBe('BAROTAC NUEVO');
+    expect(normalizeAddress({ municipality: 'POTOTN' }).municipality).toBe('POTOTAN');
+    expect(normalizeAddress({ municipality: 'PASSI' }).municipality).toBe('PASSI CITY');
+    expect(normalizeAddress({ municipality: 'SAN JOSE', province: 'ANTIQUE' }).municipality).toBe('SAN JOSE DE BUENAVISTA');
+    expect(normalizeAddress({ municipality: 'KALIBO' })).toMatchObject({ province: 'AKLAN', region: 'REGION VI' });
+    expect(normalizeAddress({ municipality: 'TAGBILARAN', province: 'BOHOL' })).toMatchObject({ municipality: 'TAGBILARAN CITY', region: 'REGION VII' });
+  });
+  it('does not count a town, province or barangay that matches no place', () => {
+    expect(normalizeAddress({ barangay: 'TABUCAN', municipality: 'XYZTOWN', province: 'ILOILO', region: 'VI' })).toMatchObject({ municipality: 'UNSPECIFIED', province: 'ILOILO' });
+    expect(normalizeAddress({ municipality: 'DUMARAO', province: 'ILOILO' }).municipality).toBe('UNSPECIFIED'); // a Capiz town
+    expect(normalizeAddress({ province: 'ATLANTIS' }).province).toBe('UNSPECIFIED');
+    expect(normalizeAddress({ barangay: 'MARS', municipality: 'BAROTAC NUEVO', province: 'ILOILO' }).barangay).toBe('UNSPECIFIED');
+    expect(changeKind('XYZTOWN', 'UNSPECIFIED')).toBe('unknown');
+    expect(changeKind('N/A', 'UNSPECIFIED')).toBe('none');
+  });
+  it('writes barangays with their official name', () => {
+    const brgy = (b: string) => normalizeAddress({ barangay: b, municipality: 'BAROTAC NUEVO', province: 'ILOILO' }).barangay;
+    expect(brgy('TABUC SUBA')).toBe('TABUC-SUBA');
+    expect(brgy('tabucan')).toBe('TABUCAN');
+    expect(brgy('TABUCN')).toBe('TABUCAN');
+    expect(brgy('POBLACION ILAYA')).toBe('ILAYA POBLACION');
+  });
+  it('leaves unknown places out of a report table', () => {
+    const merged = mergeAddressCounts([{ label: 'POTOTAN', count: 5 }, { label: 'POTOTN', count: 1 }, { label: 'XYZTOWN', count: 2 }], 'municipality');
+    expect(merged.filter((r) => r.label !== 'UNSPECIFIED')).toEqual([{ label: 'POTOTAN', count: 6 }]);
+    expect(mergeAddressCounts([{ label: 'NARNIA', count: 3 }], 'province')).toEqual([{ label: 'UNSPECIFIED', count: 3 }]);
+  });
+});
+
 describe('blank and N/A are not counted', () => {
   it.each(['', '  ', 'N/A', 'n/a', 'NA', 'None', '-', '(blank)', 'UNSPECIFIED'])('"%s" is not counted', (v) => expect(isNotCounted(v)).toBe(true));
   it.each(['C3', 'OP', 'Married'])('"%s" is counted', (v) => expect(isNotCounted(v)).toBe(false));
@@ -73,6 +104,7 @@ describe('counting patient responses', () => {
     expect(periods[0].sections.municipality?.rows).toEqual([{ label: 'BAROTAC NUEVO', count: 2 }]);
     expect(periods[0].sections.province?.rows).toEqual([{ label: 'ILOILO', count: 2 }]);
     expect(periods[0].sections.region?.rows).toEqual([{ label: 'REGION VI', count: 2 }]);
+    expect(periods[0].sections.barangay?.rows).toEqual([{ label: 'TABUCAN', count: 2 }]);
   });
   it('counts service acts per worker', () => {
     const anado = periods[1].workers.find((w) => w.name.startsWith('ANADO'))!;
