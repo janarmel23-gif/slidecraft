@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
 import { describe, expect, it } from 'vitest';
 import {
-  checkReport, computeReport, dayEntries, detectColumns, monthMismatches, monthOf, overallLabel, periodStats, philippineHolidays,
+  checkReport, compareWithSheet, computeReport, dayEntries, detectColumns, monthMismatches, monthOf, overallLabel, periodStats, philippineHolidays,
   planEntryCleanup, prepare, workerChecks, workerNames, workingDays, type MswdColumns,
 } from '../src/core/mswd';
 import type { RawCell } from '../src/core/types';
@@ -194,7 +194,7 @@ describe('MSWD workbook', () => {
   it('writes the sheets of the original report with formulas that hold the computed values', async () => {
     const { p, report, checks } = build();
     const buf = await buildMswdWorkbook(p, report, checks, DEFAULT_OPTIONS);
-    expect(verifyMswdWorkbook(buf, p, report).checked).toBe(3 * 2 * 17);
+    expect(verifyMswdWorkbook(buf, p, report).checked).toBe(3 * 2 * 16); // 16 columns: N/A has none, it is not counted
     const wb = XLSX.read(buf, { type: 'array', cellFormula: true });
     expect(wb.SheetNames).toEqual(['DASHBOARD', 'ANALYST SUMMARY', 'DASHBOARD SETTINGS', 'DATA CHECKS', 'MSWD PERFORMANCE', 'RSW MONTHLY TOTALS', 'MISSPELLING AUDIT', 'MASTER DATA', 'JANUARY', 'FEBRUARY', 'WORKER REPORT', 'DASHBOARD DATA']);
     const perf = wb.Sheets['MSWD PERFORMANCE'];
@@ -242,6 +242,14 @@ describe('MSWD workbook', () => {
     const report = computeReport(p, workerNames(p));
     expect(report.blocks[0].lines[0]).toMatchObject({ errors: [0, 1, 0, 0], errorTotal: 1 });
     const buf = await buildMswdWorkbook(p, report, checkReport(p, report), { ...DEFAULT_OPTIONS, monthSheets: false });
-    expect(verifyMswdWorkbook(buf, p, report).checked).toBe(2 * 2 * 17);
+    expect(verifyMswdWorkbook(buf, p, report).checked).toBe(2 * 2 * 16);
+    // A report made before N/A was dropped still has an N/A column: columns are matched by header, so it still lines up.
+    const old: RawCell[][] = [
+      ['MSWD PERFORMANCE — JANUARY 2026'],
+      ['RSW NAMES', 'TOTAL PATIENT CATERED', 'TYPE OF PATIENT'],
+      [null, null, 'ER', 'ER/ED', 'OP', 'IP', 'B', 'C1', 'C2', 'C3', 'N/A', 'Barangay', 'Municipality', 'Province', 'Region', 'TOTAL', 'NEW', 'OLD'],
+      ['A', 1, 0, 0, 1, 0, 0, 0, 0, 1, 5, 0, 1, 0, 0, 1, 1, 0],
+    ];
+    expect(compareWithSheet(old, report)).toMatchObject({ checked: 16, mismatches: [], blocks: 1 });
   });
 });

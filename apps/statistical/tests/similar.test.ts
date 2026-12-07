@@ -113,6 +113,6 @@ describe('wrong entries in the coded MSWD columns', () => {
     expect(status.fixes).toEqual([{ from: 'New Patient', to: 'New', reason: 'wrong entry', count: 1 }]);
     const p = prepare(headers, rows, cols, plan);
     const line = computeReport(p, workerNames(p)).blocks[0].lines[0];
-    expect(line).toMatchObject({ total: 33, types: [0, 0, 32, 0], classes: [0, 0, 0, 32, 1], newPatients: 31, oldPatients: 1 });
+    expect(line).toMatchObject({ total: 33, types: [0, 0, 32, 0], classes: [0, 0, 0, 32], newPatients: 31, oldPatients: 1 });
   });
 });
