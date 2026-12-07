@@ -4,83 +4,56 @@
  * Address normalization for MSWD reports. Region, province, municipality and barangay are written one way in every
  * report, every month and every file: "VI", "vi", "6", "Region 6", "Western Visayas" and typing slips such as "VIQ"
  * all become REGION VI; ", ILOILO", "ILOLO" and "iloilo" become ILOILO; "BAROTAC NUEVO," and "BAROTAC  NUEVO"
- * become BAROTAC NUEVO. Known places come from a built-in list of Western Visayas towns; barangays are matched by
- * their most used spelling within the same municipality.
+ * become BAROTAC NUEVO. Places are checked against the Philippine Standard Geographic Code (PSGC) of the Philippine
+ * Statistics Authority: every province, city and municipality, and the barangays of Western Visayas. Typing slips are
+ * corrected to the official name; a value that matches no place is UNSPECIFIED, and UNSPECIFIED is never counted.
  */
+import { PH_BARANGAYS, PH_TOWNS } from './phPlaces';
 
 export type AddressField = 'barangay' | 'municipality' | 'province' | 'region';
 export const UNSPECIFIED = 'UNSPECIFIED';
 
-/* ---------- Built-in places ---------- */
+/* ---------- Built-in places: every province, city and municipality of the Philippines (PSGC) ---------- */
 
 const WV = 'REGION VI';
-const PROVINCES: Record<string, { region: string; towns?: string[] }> = {
-  ILOILO: {
-    region: WV,
-    towns: ['AJUY', 'ALIMODIAN', 'ANILAO', 'BADIANGAN', 'BALASAN', 'BANATE', 'BAROTAC NUEVO', 'BAROTAC VIEJO', 'BATAD', 'BINGAWAN', 'CABATUAN', 'CALINOG',
-      'CARLES', 'CONCEPCION', 'DINGLE', 'DUEÑAS', 'DUMANGAS', 'ESTANCIA', 'GUIMBAL', 'IGBARAS', 'ILOILO CITY', 'JANIUAY', 'LAMBUNAO', 'LEGANES', 'LEMERY', 'LEON',
-      'MAASIN', 'MIAGAO', 'MINA', 'NEW LUCENA', 'OTON', 'PASSI CITY', 'PAVIA', 'POTOTAN', 'SAN DIONISIO', 'SAN ENRIQUE', 'SAN JOAQUIN', 'SAN MIGUEL', 'SAN RAFAEL',
-      'SANTA BARBARA', 'SARA', 'TIGBAUAN', 'TUBUNGAN', 'ZARRAGA'],
-  },
-  CAPIZ: {
-    region: WV,
-    towns: ['CUARTERO', 'DAO', 'DUMALAG', 'DUMARAO', 'IVISAN', 'JAMINDAN', 'MA-AYON', 'MAMBUSAO', 'PANAY', 'PANITAN', 'PILAR', 'PONTEVEDRA', 'PRESIDENT ROXAS',
-      'ROXAS CITY', 'SAPIAN', 'SIGMA', 'TAPAZ'],
-  },
-  AKLAN: {
-    region: WV,
-    towns: ['ALTAVAS', 'BALETE', 'BANGA', 'BATAN', 'BURUANGA', 'IBAJAY', 'KALIBO', 'LEZO', 'LIBACAO', 'MADALAG', 'MAKATO', 'MALAY', 'MALINAO', 'NABAS',
-      'NEW WASHINGTON', 'NUMANCIA', 'TANGALAN'],
-  },
-  ANTIQUE: {
-    region: WV,
-    towns: ['ANINI-Y', 'BARBAZA', 'BELISON', 'BUGASONG', 'CALUYA', 'CULASI', 'HAMTIC', 'LAUA-AN', 'LIBERTAD', 'PANDAN', 'PATNONGON', 'SAN JOSE DE BUENAVISTA',
-      'SAN REMIGIO', 'SEBASTE', 'SIBALOM', 'TIBIAO', 'TOBIAS FORNIER', 'VALDERRAMA'],
-  },
-  GUIMARAS: { region: WV, towns: ['BUENAVISTA', 'JORDAN', 'NUEVA VALENCIA', 'SAN LORENZO', 'SIBUNAG'] },
-  'NEGROS OCCIDENTAL': {
-    region: 'NIR',
-    towns: ['BACOLOD CITY', 'BAGO CITY', 'BINALBAGAN', 'CADIZ CITY', 'CALATRAVA', 'CANDONI', 'CAUAYAN', 'ENRIQUE B. MAGALONA', 'ESCALANTE CITY', 'HIMAMAYLAN CITY',
-      'HINIGARAN', 'HINOBA-AN', 'ILOG', 'ISABELA', 'KABANKALAN CITY', 'LA CARLOTA CITY', 'LA CASTELLANA', 'MANAPLA', 'MOISES PADILLA', 'MURCIA', 'PONTEVEDRA',
-      'PULUPANDAN', 'SAGAY CITY', 'SALVADOR BENEDICTO', 'SAN CARLOS CITY', 'SAN ENRIQUE', 'SILAY CITY', 'SIPALAY CITY', 'TALISAY CITY', 'TOBOSO', 'VALLADOLID', 'VICTORIAS CITY'],
-  },
-  'NEGROS ORIENTAL': { region: 'NIR' }, SIQUIJOR: { region: 'NIR' },
-  CEBU: { region: 'REGION VII' }, BOHOL: { region: 'REGION VII' },
-  LEYTE: { region: 'REGION VIII' }, 'SOUTHERN LEYTE': { region: 'REGION VIII' }, SAMAR: { region: 'REGION VIII' }, 'EASTERN SAMAR': { region: 'REGION VIII' },
-  'NORTHERN SAMAR': { region: 'REGION VIII' }, BILIRAN: { region: 'REGION VIII' },
-  PALAWAN: { region: 'REGION IV-B' }, ROMBLON: { region: 'REGION IV-B' }, MARINDUQUE: { region: 'REGION IV-B' }, 'OCCIDENTAL MINDORO': { region: 'REGION IV-B' },
-  'ORIENTAL MINDORO': { region: 'REGION IV-B' },
-  CAVITE: { region: 'REGION IV-A' }, LAGUNA: { region: 'REGION IV-A' }, BATANGAS: { region: 'REGION IV-A' }, RIZAL: { region: 'REGION IV-A' }, QUEZON: { region: 'REGION IV-A' },
-  MASBATE: { region: 'REGION V' }, ALBAY: { region: 'REGION V' }, SORSOGON: { region: 'REGION V' }, 'CAMARINES SUR': { region: 'REGION V' },
-  'CAMARINES NORTE': { region: 'REGION V' }, CATANDUANES: { region: 'REGION V' },
-  'METRO MANILA': { region: 'NCR' },
-  BULACAN: { region: 'REGION III' }, PAMPANGA: { region: 'REGION III' }, TARLAC: { region: 'REGION III' }, 'NUEVA ECIJA': { region: 'REGION III' },
-  BATAAN: { region: 'REGION III' }, ZAMBALES: { region: 'REGION III' }, AURORA: { region: 'REGION III' },
-  PANGASINAN: { region: 'REGION I' }, 'LA UNION': { region: 'REGION I' }, 'ILOCOS NORTE': { region: 'REGION I' }, 'ILOCOS SUR': { region: 'REGION I' },
-  CAGAYAN: { region: 'REGION II' }, ISABELA: { region: 'REGION II' }, 'NUEVA VIZCAYA': { region: 'REGION II' }, QUIRINO: { region: 'REGION II' },
-  BENGUET: { region: 'CAR' },
-  'DAVAO DEL SUR': { region: 'REGION XI' }, 'DAVAO DEL NORTE': { region: 'REGION XI' }, 'DAVAO DE ORO': { region: 'REGION XI' }, 'DAVAO ORIENTAL': { region: 'REGION XI' },
-  COTABATO: { region: 'REGION XII' }, 'SOUTH COTABATO': { region: 'REGION XII' }, 'SULTAN KUDARAT': { region: 'REGION XII' }, SARANGANI: { region: 'REGION XII' },
-  'ZAMBOANGA DEL SUR': { region: 'REGION IX' }, 'ZAMBOANGA DEL NORTE': { region: 'REGION IX' }, 'ZAMBOANGA SIBUGAY': { region: 'REGION IX' },
-  'MISAMIS ORIENTAL': { region: 'REGION X' }, 'MISAMIS OCCIDENTAL': { region: 'REGION X' }, BUKIDNON: { region: 'REGION X' }, 'LANAO DEL NORTE': { region: 'REGION X' },
-  CAMIGUIN: { region: 'REGION X' },
-  'AGUSAN DEL NORTE': { region: 'REGION XIII' }, 'AGUSAN DEL SUR': { region: 'REGION XIII' }, 'SURIGAO DEL NORTE': { region: 'REGION XIII' }, 'SURIGAO DEL SUR': { region: 'REGION XIII' },
-  'LANAO DEL SUR': { region: 'BARMM' }, MAGUINDANAO: { region: 'BARMM' }, SULU: { region: 'BARMM' }, BASILAN: { region: 'BARMM' }, 'TAWI-TAWI': { region: 'BARMM' },
+/** PSGC region codes. */
+const REGION_BY_CODE: Record<string, string> = {
+  '01': 'REGION I', '02': 'REGION II', '03': 'REGION III', '04': 'REGION IV-A', '17': 'REGION IV-B', '05': 'REGION V', '06': WV, '07': 'REGION VII', '08': 'REGION VIII',
+  '09': 'REGION IX', '10': 'REGION X', '11': 'REGION XI', '12': 'REGION XII', '13': 'NCR', '14': 'CAR', '16': 'REGION XIII', '15': 'BARMM',
 };
+/** Provinces of the Negros Island Region (Republic Act 12000, 2024). */
+const NIR_PROVINCES = new Set(['NEGROS OCCIDENTAL', 'NEGROS ORIENTAL', 'SIQUIJOR']);
+
+const PROVINCES: Record<string, { region: string; towns: string[] }> = {};
+/** Former names of towns, such as SARAVIA for ENRIQUE B. MAGALONA: [former name, town]. */
+const OLD_TOWN_NAMES: [string, string][] = [];
+for (const line of PH_TOWNS.trim().split('\n')) {
+  const at = line.indexOf(':');
+  const [province, code] = line.slice(0, at).split('@');
+  const towns = line.slice(at + 1).split(';').filter(Boolean).map((t) => {
+    const [name, old] = t.split('<');
+    if (old) OLD_TOWN_NAMES.push([old, name]);
+    return name;
+  });
+  PROVINCES[province] = { region: NIR_PROVINCES.has(province) ? 'NIR' : REGION_BY_CODE[code] ?? UNSPECIFIED, towns };
+}
+// Maguindanao was divided in 2022; its towns are listed under MAGUINDANAO.
+PROVINCES['MAGUINDANAO DEL NORTE'] = { region: 'BARMM', towns: [] };
+PROVINCES['MAGUINDANAO DEL SUR'] = { region: 'BARMM', towns: [] };
 
 /** Other ways a province is written, by key. */
 const PROVINCE_ALIASES: Record<string, string> = {
   ILOILOCITY: 'ILOILO', ROXASCITY: 'CAPIZ', BACOLODCITY: 'NEGROS OCCIDENTAL', BACOLOD: 'NEGROS OCCIDENTAL', NEGROSOCC: 'NEGROS OCCIDENTAL', NEGOCC: 'NEGROS OCCIDENTAL',
-  NEGROSOR: 'NEGROS ORIENTAL', NEGOR: 'NEGROS ORIENTAL', CEBUCITY: 'CEBU', MANILA: 'METRO MANILA', NCR: 'METRO MANILA', QUEZONCITY: 'METRO MANILA',
+  NEGROSOR: 'NEGROS ORIENTAL', NEGOR: 'NEGROS ORIENTAL', CEBUCITY: 'CEBU', MANILA: 'METRO MANILA', NCR: 'METRO MANILA', QUEZONCITY: 'METRO MANILA', METROMANILA: 'METRO MANILA',
   DAVAOCITY: 'DAVAO DEL SUR', NORTHCOTABATO: 'COTABATO', MINDOROOCCIDENTAL: 'OCCIDENTAL MINDORO', MINDOROORIENTAL: 'ORIENTAL MINDORO', COMPOSTELAVALLEY: 'DAVAO DE ORO',
+  MTPROVINCE: 'MOUNTAIN PROVINCE', MOUNTAINPROVINCE: 'MOUNTAIN PROVINCE', SAMARWESTERNSAMAR: 'SAMAR', WESTERNSAMAR: 'SAMAR',
 };
 
 /** Other ways a municipality is written, by key. Iloilo City districts count as Iloilo City. */
 const TOWN_ALIASES: Record<string, string> = {
-  PASSI: 'PASSI CITY', ROXAS: 'ROXAS CITY', BACOLOD: 'BACOLOD CITY', BAGO: 'BAGO CITY', CADIZ: 'CADIZ CITY', SILAY: 'SILAY CITY', SAGAY: 'SAGAY CITY',
-  KABANKALAN: 'KABANKALAN CITY', HIMAMAYLAN: 'HIMAMAYLAN CITY', ESCALANTE: 'ESCALANTE CITY', VICTORIAS: 'VICTORIAS CITY', SIPALAY: 'SIPALAY CITY', LACARLOTA: 'LA CARLOTA CITY',
   JARO: 'ILOILO CITY', LAPAZ: 'ILOILO CITY', MANDURRIAO: 'ILOILO CITY', MOLO: 'ILOILO CITY', AREVALO: 'ILOILO CITY', VILLAAREVALO: 'ILOILO CITY', LAPUZ: 'ILOILO CITY',
-  CITYPROPER: 'ILOILO CITY', ILOILOCITYPROPER: 'ILOILO CITY', SANJOSEANTIQUE: 'SAN JOSE DE BUENAVISTA', EBMAGALONA: 'ENRIQUE B. MAGALONA', MAAYON: 'MA-AYON',
+  CITYPROPER: 'ILOILO CITY', ILOILOCITYPROPER: 'ILOILO CITY', SANJOSEANTIQUE: 'SAN JOSE DE BUENAVISTA', SANJOSE: 'SAN JOSE DE BUENAVISTA',
+  EBMAGALONA: 'ENRIQUE B. MAGALONA', MAAYON: 'MA-AYON', ROXAS: 'ROXAS CITY',
 };
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
@@ -168,22 +141,42 @@ const allowedSlips = (len: number) => (len < 5 ? 0 : len < 8 ? 1 : 2);
 
 /* ---------- Indexes ---------- */
 
+type Town = { name: string; province: string };
 const provinceByKey = new Map<string, string>();
-const townsByKey = new Map<string, { name: string; province: string }[]>();
+const townsByKey = new Map<string, Town[]>();
 for (const [p, info] of Object.entries(PROVINCES)) {
   provinceByKey.set(placeKey(p), p);
-  for (const t of info.towns ?? []) {
+  for (const t of info.towns) {
     const k = placeKey(t);
     townsByKey.set(k, [...(townsByKey.get(k) ?? []), { name: t, province: p }]);
   }
 }
 for (const [k, p] of Object.entries(PROVINCE_ALIASES)) provinceByKey.set(k, p);
-for (const [k, t] of Object.entries(TOWN_ALIASES)) {
-  const target = townsByKey.get(placeKey(t));
-  if (target && !townsByKey.has(k)) townsByKey.set(k, target);
-}
+/**
+ * Another key for towns already listed. `share` adds them beside towns that have that key themselves, as ROXAS is
+ * both a town of Palawan and the usual way to write ROXAS CITY; otherwise the key is used only when it is free.
+ */
+const addTownAlias = (k: string, target: Town[] | undefined, share: boolean) => {
+  if (!k || !target?.length) return;
+  const have = townsByKey.get(k);
+  if (!have) townsByKey.set(k, target);
+  else if (share) townsByKey.set(k, [...have, ...target.filter((t) => !have.some((h) => h.name === t.name && h.province === t.province))]);
+};
+for (const [k, t] of Object.entries(TOWN_ALIASES)) addTownAlias(k, townsByKey.get(placeKey(t)), true);
+for (const [old, t] of OLD_TOWN_NAMES) addTownAlias(placeKey(old), townsByKey.get(placeKey(t)), false);
+// A city is often written without CITY: PASSI for PASSI CITY. Not when the short name is a province (ILOILO, CEBU).
+for (const [k, list] of [...townsByKey]) if (k.endsWith('CITY') && list[0].name.endsWith(' CITY') && !provinceByKey.has(k.slice(0, -4))) addTownAlias(k.slice(0, -4), list.filter((t) => t.name.endsWith(' CITY')), true);
 const provinceKeys = [...provinceByKey.keys()];
 const townKeys = [...townsByKey.keys()];
+/** Keys of the towns of each province, aliases included. */
+const townKeysByProvince = new Map<string, string[]>();
+for (const [k, list] of townsByKey) for (const t of list) townKeysByProvince.set(t.province, [...(townKeysByProvince.get(t.province) ?? []), k]);
+
+/** Among towns of the same name, the one in the given province, else Iloilo, Western Visayas, Negros Island, then the first. */
+function preferTown(list: Town[], province?: string | null): Town {
+  return list.find((t) => t.province === province) ?? list.find((t) => t.province === 'ILOILO') ?? list.find((t) => PROVINCES[t.province]?.region === WV)
+    ?? list.find((t) => PROVINCES[t.province]?.region === 'NIR') ?? list[0];
+}
 
 function nearest(key: string, keys: string[]): string | null {
   const max = allowedSlips(key.length);
@@ -203,20 +196,41 @@ function nearest(key: string, keys: string[]): string | null {
 
 export const regionOfProvince = (province: string): string | null => PROVINCES[province]?.region ?? null;
 
-/** The built-in town a value names, or null. `province` picks between two towns with the same name. */
-export function matchTown(value: unknown, province?: string | null): { name: string; province: string } | null {
+/**
+ * The city or municipality of the Philippines a value names, or null when it names none. Typing slips are corrected.
+ * With a known province only its own towns are accepted, so a town is never moved to another province by a slip.
+ */
+export function matchTown(value: unknown, province?: string | null): Town | null {
   const s = expand(cleanPlace(value));
   if (!s) return null;
   // "SULANGAN, DUMANGAS, ILOILO" or "BAROTAC NUEVO," hold the town in one of their parts.
   const parts = s.includes(',') ? s.split(',').map((p) => p.trim()).filter(Boolean) : [s];
+  const own = province ? townKeysByProvince.get(province) : undefined;
+  if (own?.length) {
+    const inProvince = (k: string | null | undefined) => (k ? townsByKey.get(k)?.find((t) => t.province === province) ?? null : null);
+    for (const step of ['exact', 'start', 'fuzzy'] as const) {
+      for (const part of parts) {
+        const key = placeKey(part);
+        if (!key) continue;
+        let k: string | null | undefined = key;
+        if (step === 'start') {
+          // A shortened name: SAN JOSE for SAN JOSE DE BUENAVISTA, when only one town of the province starts so.
+          const starts = key.length >= 5 ? own.filter((o) => o.startsWith(key)) : [];
+          k = new Set(starts.map((o) => inProvince(o)?.name)).size === 1 ? starts[0] : null;
+        } else if (step === 'fuzzy') k = nearest(key, own);
+        const hit = inProvince(k);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
   for (const fuzzy of [false, true]) {
     for (const part of parts) {
       const key = placeKey(part);
       if (!key) continue;
       const k = townsByKey.has(key) ? key : fuzzy ? nearest(key, townKeys) : null;
       const list = k ? townsByKey.get(k) : undefined;
-      if (!list?.length) continue;
-      return list.find((t) => t.province === province) ?? list.find((t) => t.province === 'ILOILO') ?? list[0];
+      if (list?.length) return preferTown(list, province);
     }
   }
   return null;
@@ -270,6 +284,69 @@ function regionSlip(value: unknown, preferred: string): boolean {
   return editDistance(letters, roman, 1) <= 1;
 }
 
+/* ---------- Barangays of Western Visayas (PSGC) ---------- */
+
+/** Letters and digits of each word, sorted: "POBLACION ILAUD" and "ILAUD POBLACION" share one key. */
+const wordsKey = (s: string) => expand(cleanPlace(s)).normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).sort().join('');
+
+interface BarangayList { byKey: Map<string, string | null>; keys: string[] }
+const barangayLists = new Map<string, BarangayList>();
+/** Every listed barangay by key, for a barangay whose town is not known: null when two towns have different names for it. */
+const barangayAnywhere = new Map<string, string | null>();
+for (const line of PH_BARANGAYS.trim().split('\n')) {
+  const at = line.indexOf(':');
+  const byKey = new Map<string, string | null>();
+  const names = line.slice(at + 1).split(';').filter(Boolean);
+  // The official name first; then other keys: the name without its part in brackets, that part alone, the words in
+  // another order, and the number alone for BARANGAY 1. A key two barangays share is not used.
+  const put = (k: string, name: string, strong: boolean) => {
+    if (!k) return;
+    if (!byKey.has(k)) byKey.set(k, name);
+    else if (!strong && byKey.get(k) !== name) byKey.set(k, null);
+  };
+  for (const name of names) put(placeKey(name), name, true);
+  for (const name of names) {
+    const outside = name.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+    const inside = name.match(/\((.*?)\)/)?.[1];
+    if (outside !== name) put(placeKey(outside), name, false);
+    if (inside && !/^POB/.test(inside)) put(placeKey(inside), name, false);
+    put(wordsKey(outside), name, false);
+    const number = outside.match(/^BARANGAY\s+(.+)$/)?.[1];
+    if (number) put(placeKey(number), name, false);
+  }
+  barangayLists.set(line.slice(0, at), { byKey, keys: [...byKey.keys()] });
+  for (const [k, name] of byKey) {
+    if (name === null) continue;
+    barangayAnywhere.set(k, barangayAnywhere.has(k) && barangayAnywhere.get(k) !== name ? null : name);
+  }
+}
+const barangayAnywhereKeys = [...barangayAnywhere.keys()];
+
+/** True when the official barangays of this town are built in, so its barangays are checked against them. */
+export const hasBarangayList = (a: Pick<Address, 'province' | 'municipality'>) => barangayLists.has(`${a.province}/${a.municipality}`);
+
+function findBarangay(typed: string, byKey: Map<string, string | null>, keys: string[]): string | null {
+  for (const k of [placeKey(typed), wordsKey(typed)]) {
+    const hit = byKey.get(k);
+    if (hit) return hit;
+  }
+  const near = nearest(placeKey(typed), keys);
+  return near ? byKey.get(near) ?? null : null;
+}
+
+/**
+ * The official barangay a value names. In a town whose barangays are built in, a name that is none of them is
+ * UNSPECIFIED and not counted. With the town unknown, only a barangay of the built-in list is kept.
+ */
+export function matchBarangay(value: unknown, province: string, municipality: string): string {
+  const typed = cleanBarangay(value);
+  if (typed === UNSPECIFIED) return UNSPECIFIED;
+  const list = barangayLists.get(`${province}/${municipality}`);
+  if (list) return findBarangay(typed, list.byKey, list.keys) ?? UNSPECIFIED;
+  if (municipality !== UNSPECIFIED) return typed; // A town outside the built-in barangay list: kept as written.
+  return findBarangay(typed, barangayAnywhere, barangayAnywhereKeys) ?? UNSPECIFIED;
+}
+
 /* ---------- One address ---------- */
 
 export interface Address { barangay: string; municipality: string; province: string; region: string }
@@ -285,7 +362,8 @@ export function normalizeAddress(raw: Partial<Record<AddressField, unknown>>, op
   // The town may be in the municipality column, or typed into the province column by mistake.
   const town = matchTown(raw.municipality, provinceGiven) ?? (provinceGiven ? null : matchTown(raw.province));
   const province = provinceGiven ?? town?.province ?? null;
-  const municipality = town?.name ?? (cleanPlace(raw.municipality) ? expand(cleanPlace(raw.municipality)).replace(/,\s*$/, '') : UNSPECIFIED);
+  // A town that is not a city or municipality of the Philippines, even allowing for typing slips, is not counted.
+  const municipality = town?.name ?? UNSPECIFIED;
 
   const typed = parseRegion(raw.region);
   const byPlace = province ? regionOfProvince(province) : null;
@@ -299,17 +377,21 @@ export function normalizeAddress(raw: Partial<Record<AddressField, unknown>>, op
     const fromValue = asProvince ? regionOfProvince(asProvince) : asTown ? regionOfProvince(asTown.province) : null;
     region = fromValue ?? (regionSlip(raw.region, preferred) ? preferred : UNSPECIFIED);
   }
-  const provinceLabel = province ?? (cleanPlace(raw.province) && !parseRegion(raw.province) ? expand(cleanPlace(raw.province)) : UNSPECIFIED);
-  const barangay = cleanBarangay(raw.barangay);
+  const provinceLabel = province ?? UNSPECIFIED;
+  const barangay = matchBarangay(raw.barangay, provinceLabel, municipality);
   return { barangay, municipality, province: provinceLabel, region };
 }
 
-/** How much a normalized part differs from what was typed: nothing, format only (spaces, case, commas), or spelling. */
-export function changeKind(typed: unknown, normalized: string): 'none' | 'format' | 'spelling' {
+/** How a normalized part differs from what was typed: not at all, format only, spelling, or not a place at all (not counted). */
+export type ChangeKind = 'none' | 'format' | 'spelling' | 'unknown';
+const BLANK_KEYS = new Set(['', 'NA', 'NONE', 'NULL', 'NIL', 'BLANK', 'UNSPECIFIED', 'UNKNOWN', 'NOTAPPLICABLE', 'NOTSPECIFIED', 'NODATA']);
+
+/** How much a normalized part differs from what was typed: nothing, format only (spaces, case, commas), spelling, or unknown. */
+export function changeKind(typed: unknown, normalized: string): ChangeKind {
   const raw = typed === null || typed === undefined ? '' : String(typed);
   // Letter case alone is not an encoding error: "Barotac Nuevo" is written correctly.
   if (raw.toUpperCase().replace(/\s+/g, ' ').trim() === normalized) return 'none';
-  if (!raw.trim() && normalized === UNSPECIFIED) return 'none';
+  if (normalized === UNSPECIFIED) return BLANK_KEYS.has(placeKey(raw)) ? 'none' : 'unknown';
   return placeKey(raw) === placeKey(normalized) ? 'format' : 'spelling';
 }
 
@@ -364,8 +446,8 @@ export function mergeAddressCounts(rows: Count[], field: AddressField): Count[] 
   const out = new Map<string, number>();
   const add = (label: string, n: number) => out.set(label, (out.get(label) ?? 0) + n);
   if (field === 'barangay') {
-    const canon = barangayCanonicalizer(rows.map((r) => ({ barangay: cleanBarangay(r.label), municipality: '', count: r.count })));
-    for (const r of rows) { const b = cleanBarangay(r.label); add(b === UNSPECIFIED ? b : canon(b, ''), r.count); }
+    // The town of each row is not in the table, so a barangay is kept only when it is in the built-in list.
+    for (const r of rows) add(matchBarangay(r.label, UNSPECIFIED, UNSPECIFIED), r.count);
   } else if (field === 'region') {
     const typed = rows.map((r) => parseRegion(r.label));
     const sizes = new Map<string, number>();
@@ -374,8 +456,7 @@ export function mergeAddressCounts(rows: Count[], field: AddressField): Count[] 
     rows.forEach((r) => add(normalizeAddress({ region: r.label }, { preferredRegion: preferred }).region, r.count));
   } else if (field === 'province') {
     rows.forEach((r) => {
-      const p = matchProvince(r.label) ?? matchTown(r.label)?.province;
-      add(p ?? (parseRegion(r.label) || !cleanPlace(r.label) ? UNSPECIFIED : expand(cleanPlace(r.label))), r.count);
+      add(matchProvince(r.label) ?? matchTown(r.label)?.province ?? UNSPECIFIED, r.count);
     });
   } else {
     rows.forEach((r) => add(normalizeAddress({ municipality: r.label }).municipality, r.count));

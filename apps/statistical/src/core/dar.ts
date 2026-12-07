@@ -1,5 +1,5 @@
 // Created by Jan Armel Java Ajeno. Copyright (c) 2026. All rights reserved.
-import { barangayCanonicalizer, changeKind, cleanPlace, mergeAddressCounts, normalizeAddress, parseRegion, UNSPECIFIED, type Address, type AddressField } from './address';
+import { barangayCanonicalizer, changeKind, cleanPlace, hasBarangayList, mergeAddressCounts, normalizeAddress, parseRegion, UNSPECIFIED, type Address, type AddressField, type ChangeKind } from './address';
 import { codeFor, DAY, detectColumns, entryTime, isNotCounted, monthOf, rowDate, type MswdColumns } from './mswd';
 import { detectDateOrder, parseDate } from './parse';
 import type { RawCell, RawTable } from './types';
@@ -425,7 +425,7 @@ interface Prepared {
   worker: string;
   row: RawCell[];
   address: Address;
-  addressKinds: Record<AddressField, 'none' | 'format' | 'spelling'>;
+  addressKinds: Record<AddressField, ChangeKind>;
   regionRawValid: boolean;
   day: number | null;
 }
@@ -454,7 +454,7 @@ export function computeDar(headers: string[], input: RawCell[][], sources: strin
       return copy;
     });
   }
-  const addressCache = new Map<string, { address: Address; kinds: Record<AddressField, 'none' | 'format' | 'spelling'>; regionRawValid: boolean }>();
+  const addressCache = new Map<string, { address: Address; kinds: Record<AddressField, ChangeKind>; regionRawValid: boolean }>();
   const raw: Prepared[] = [];
   let undated = 0;
   for (const r of rows) {
@@ -480,11 +480,13 @@ export function computeDar(headers: string[], input: RawCell[][], sources: strin
     raw.push({ month, worker: worker.replace(/\s+/g, ' '), row: r, address: { ...a.address }, addressKinds: { ...a.kinds }, regionRawValid: a.regionRawValid, day: when === null ? null : Math.floor(when / DAY) });
   }
 
-  // Barangays: most used spelling within each municipality, over every month together so all months agree.
-  const canon = barangayCanonicalizer(raw.map((p) => ({ barangay: p.address.barangay, municipality: p.address.municipality })));
+  // Barangays are already the official names where the town's barangays are built in. Elsewhere they are written
+  // the way most used within each municipality, over every month together so all months agree.
+  const unlisted = raw.filter((p) => !hasBarangayList(p.address));
+  const canon = barangayCanonicalizer(unlisted.map((p) => ({ barangay: p.address.barangay, municipality: p.address.municipality })));
   for (const p of raw) {
     const typed = c.barangay === undefined ? null : p.row[c.barangay];
-    p.address.barangay = canon(p.address.barangay, p.address.municipality);
+    if (!hasBarangayList(p.address)) p.address.barangay = canon(p.address.barangay, p.address.municipality);
     p.addressKinds.barangay = changeKind(typed, p.address.barangay);
   }
 
@@ -628,6 +630,7 @@ function countPeriod(list: Prepared[], headers: string[], c: Cols & { interventi
       const kind = p.addressKinds[f];
       if (kind === 'spelling') { issue('Address Misspelling (auto-corrected)', FIELD_NAME[f], 'medium'); addressFixes++; }
       else if (kind === 'format') { issue('Address Format — spaces, hyphens or commas (auto-corrected)', FIELD_NAME[f], 'low'); addressFixes++; }
+      else if (kind === 'unknown') issue('Address Not Found in the Philippine List (not counted)', FIELD_NAME[f], 'medium');
     });
     if (c.region !== undefined && !isBlank(r[c.region]) && p.addressKinds.region !== 'none') {
       if (!p.regionRawValid) issue('Unrecognized Region Value', 'Region', 'medium');
