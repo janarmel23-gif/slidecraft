@@ -1,6 +1,6 @@
 // Created by Jan Armel Java Ajeno. Copyright (c) 2026. All rights reserved.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, BarChart3, CheckCircle2, FileSpreadsheet, FileUp, ListChecks, Pencil, ShieldCheck, Trash2, Upload, Users } from 'lucide-react';
+import { ArrowRight, BarChart3, CheckCircle2, FileSpreadsheet, FileUp, ListChecks, Pencil, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { LEVEL_NAMES, SAMPLES, sampleGuideId } from '../core/samples';
 import { ACCEPT } from '../ingest';
 import { deleteProject, listProjects, loadProject, renameSavedProject, type ProjectSummary } from '../state/persist';
@@ -70,9 +70,7 @@ export function Home() {
             <span className="drop-icon"><Upload size={26} /></span>
             <h2>Drop your file here</h2>
             <p>Excel, CSV, JSON, PDF, Word, PowerPoint, OpenDocument, or web page reports, up to 200 MB</p>
-            <p className="drop-auto">Files with the same headers are combined.</p>
-            <p className="drop-msw"><Users size={14} /> <span><b>MSW Statistical Reports:</b> drop many monthly files at once, the NEW and OLD patient responses or finished report workbooks. They open as MSW reports: files of the same month are combined, addresses are matched, blank and N/A entries are not counted, and each Medical Social Worker is compared month by month.</span></p>
-            <button className="btn primary lg" data-guide="upload" onClick={() => input.current?.click()}>Choose a file</button>
+            <p className="drop-auto">Files with the same headers are combined.</p>            <button className="btn primary lg" data-guide="upload" onClick={() => input.current?.click()}>Choose a file</button>
             <input ref={input} type="file" accept={ACCEPT} multiple hidden aria-label="Choose data files" onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
             <div className="auto-mode">
               <label className="switch" data-guide="auto-mode">
