@@ -250,9 +250,6 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .dar-mini .num { text-align: right; }
 .mswd-files small { color: var(--ink-3); }
 .hint svg { vertical-align: -2px; }
-.drop-msw { display: flex; align-items: flex-start; gap: 6px; max-width: 46ch; margin: 2px auto 0; padding: 8px 12px; border-radius: var(--radius); background: var(--accent-soft); color: var(--ink-2); font-size: 12.5px; text-align: left; }
-.drop-msw svg { flex: none; margin-top: 2px; color: var(--accent); }
-.drop-msw b { color: var(--ink); }
 @media (max-width: 640px) { .dar-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dar-detail-grid { grid-template-columns: 1fr; } }
 .combine-options { display: grid; gap: 8px; justify-items: start; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; margin: 0; }
 .combine-options legend { font-weight: 600; padding: 0 4px; font-size: 13px; }
