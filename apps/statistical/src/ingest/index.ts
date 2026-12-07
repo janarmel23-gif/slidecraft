@@ -8,6 +8,18 @@ export const ACCEPT = '.xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.json,.ndjson,
 
 export class ImportError extends Error {}
 
+/** Shown when a part of the app cannot be loaded because a newer version was published while the page was open. */
+export const UPDATED_MESSAGE = 'A newer version of Statistical was published while this page was open. The page will reload: add your files again after it opens.';
+
+/** Loads a part of the app. A failure means this page is older than the published site, not that the file is damaged. */
+async function load<T>(part: () => Promise<T>): Promise<T> {
+  try {
+    return await part();
+  } catch {
+    throw new ImportError(UPDATED_MESSAGE);
+  }
+}
+
 function signature(bytes: Uint8Array): 'zip' | 'ole' | 'pdf' | 'other' {
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) return 'zip';
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf) return 'ole';
@@ -30,15 +42,15 @@ export async function readFileWithGrids(file: File, onProgress: Progress, keep: 
   const sig = signature(new Uint8Array(buf.slice(0, 8)));
   onProgress(`Reading ${file.name}`, 0.1);
   let tables: RawTable[];
+  const { decodeText, readCsv, readJson, readWorkbookWithGrids } = await load(() => import('./readers'));
   try {
-    const { decodeText, readCsv, readJson, readWorkbookWithGrids } = await import('./readers');
     const readWorkbook = (b: ArrayBuffer, name: string) => { const r = readWorkbookWithGrids(b, name, keep); grids = r.grids; return r.tables; };
     if (sig === 'pdf') {
-      const { readPdf } = await import('./pdf');
+      const { readPdf } = await load(() => import('./pdf'));
       tables = await readPdf(buf, file.name, onProgress);
     } else if (sig === 'zip' && (['docx', 'pptx'].includes(ext) || !['xlsx', 'xlsm', 'xlsb', 'ods'].includes(ext))) {
       // Word and PowerPoint reports are zip files too; their tables are read from the document itself.
-      const { isOfficeDocument, readOfficeTables } = await import('./office');
+      const { isOfficeDocument, readOfficeTables } = await load(() => import('./office'));
       tables = await isOfficeDocument(buf) ? await readOfficeTables(buf, file.name) : readWorkbook(buf, file.name);
     } else if (sig === 'zip' || sig === 'ole') {
       tables = readWorkbook(buf, file.name);
