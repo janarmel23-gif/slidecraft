@@ -1,12 +1,27 @@
+# Dependencies and builds
 node_modules/
 dist/
+public/player/
+public/statistical/
 coverage/
-*.log
+
+# Secrets: never commit API keys. Keys are entered at runtime in Settings.
+.env
+.env.*
+!.env.example
 *.local
+
+# Test output
+test-results/
+playwright-report/
+
+# OS / editor
 .DS_Store
 Thumbs.db
-__pycache__/
-.venv/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
 
-# Generated from node_modules during every build
-public/ocr/
+# Claude Code local settings
+.claude/settings.local.json
