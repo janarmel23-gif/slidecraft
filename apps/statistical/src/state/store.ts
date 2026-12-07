@@ -85,6 +85,7 @@ interface State {
   loadSample(urls: string[], name: string): Promise<void>;
   cancelImport(): void;
   closeMswd(): void;
+  openMswd(tables: RawTable[]): void;
   openDar(items: DarItem[]): void;
   closeDar(): void;
   confirmImport(tables: RawTable[], combine: CombineConfig, name?: string): void;
@@ -289,9 +290,14 @@ export const useStore = create<State>((set, get) => {
         return;
       }
       if (!found.length) { set({ busy: null }); return; }
-      // MSWD patient responses or an MSWD workbook open the MSWD performance report, with the files already in it.
+      // MSW patient responses open the MSW Statistical Reports, with the files already in it. A workbook with an
+      // MSWD PERFORMANCE sheet opens the MSWD performance report, so that sheet can be checked against the data.
       const { isMswdUpload } = await import('../core/mswdSources');
-      if (isMswdUpload(found)) { set({ busy: null, mswdUpload: { tables: found, grid } }); return; }
+      if (isMswdUpload(found)) {
+        if (grid) set({ busy: null, mswdUpload: { tables: found, grid } });
+        else set({ busy: null, darUpload: perFile.map(({ file, tables }) => ({ key: `${file.name}:${file.size}:${file.lastModified}`, fileName: file.name, tables })) });
+        return;
+      }
       if (get().autoMode) { await autoGenerate(found); return; }
       set({ busy: null });
       if (found.length === 1 && !found[0].confidence) { get().confirmImport(found, { mode: 'single' }); return; }
@@ -322,6 +328,7 @@ export const useStore = create<State>((set, get) => {
     },
     cancelImport: () => set({ pending: null }),
     closeMswd: () => set({ mswdUpload: null }),
+    openMswd: (tables) => set({ mswdUpload: { tables }, darUpload: null }),
     openDar: (items) => set({ darUpload: items, mswdUpload: null }),
     closeDar: () => set({ darUpload: null }),
     confirmImport: (tables, combine, name) => {
