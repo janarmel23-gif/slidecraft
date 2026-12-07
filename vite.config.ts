@@ -1,18 +1,46 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { defineConfig, type Plugin } from 'vite';
 
-// `base: './'` + hash routing means the build works on GitHub Pages under any repo name.
+/** GitHub Pages cannot set response headers, so the security policy ships inside the page. */
+function contentSecurityPolicy(): Plugin {
+  const policy = [
+    "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "frame-src 'none'",
+    "media-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+  ].join('; ');
+  return {
+    name: 'content-security-policy',
+    apply: 'build',
+    transformIndexHtml: (html) => html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`),
+  };
+}
+
 export default defineConfig({
+  // Relative paths keep the site working under any repository name.
   base: './',
-  plugins: [react()],
-  // Only scan this app's page; apps/statistical has its own packages and build.
-  optimizeDeps: { entries: ['index.html'] },
-  // The editor chunk (TipTap + Moveable) is lazy-loaded, so a larger size is expected there.
-  build: { chunkSizeWarningLimit: 900 },
-  test: {
-    environment: 'jsdom',
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    setupFiles: ['src/test/setup.ts'],
+  plugins: [react(), contentSecurityPolicy()],
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 1800,
+    rollupOptions: {
+      output: {
+        banner: '/*! Statistical Report Workspace. Created by Jan Armel Java Ajeno. Copyright (c) 2026. All rights reserved. */',
+        manualChunks(id) {
+          if (id.includes('echarts') || id.includes('zrender')) return 'charts';
+          if (id.includes('node_modules/react') || id.includes('scheduler')) return 'react';
+        },
+      },
+    },
   },
+  test: { include: ['tests/**/*.test.ts'], environment: 'node', testTimeout: 60000 },
 });
