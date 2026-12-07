@@ -12,6 +12,7 @@ import { keyLabel, type Bookmark, type Page, type ReportDoc, type Selection, typ
 import { DEFAULT_LOCALE, type Constraint, type DataTable, type Finding, type LocaleOptions, type RawCell, type RawTable, type Step } from '../core/types';
 import { readFile, readFileWithGrids } from '../ingest';
 import type { AccessRole } from '../export/protectedFile';
+import type { DarItem } from '../core/dar';
 import { deleteAllProjects, saveProject, type CombineConfig, type ProjectRecord } from './persist';
 
 export type Route = 'home' | 'prepare' | 'report';
@@ -34,6 +35,8 @@ interface State {
   pending: RawTable[] | null;
   /** MSWD patient data from the drop zone, waiting in the MSWD performance report. */
   mswdUpload: { tables: RawTable[]; grid?: RawCell[][] } | null;
+  /** Files open in the MSW statistical reports: report workbooks and patient responses. Null when closed. */
+  darUpload: DarItem[] | null;
 
   projectId: string | null;
   projectName: string;
@@ -82,6 +85,8 @@ interface State {
   loadSample(urls: string[], name: string): Promise<void>;
   cancelImport(): void;
   closeMswd(): void;
+  openDar(items: DarItem[]): void;
+  closeDar(): void;
   confirmImport(tables: RawTable[], combine: CombineConfig, name?: string): void;
   renameProject(name: string): void;
   openRecord(p: ProjectRecord): void;
@@ -212,7 +217,7 @@ export const useStore = create<State>((set, get) => {
     autoMode: readPref<string>('srw-auto', 'off') === 'on',
     privateMode: readPref<string>('srw-private', 'off') === 'on',
     accessRole: null, locked: null,
-    busy: null, toasts: [], pending: null, mswdUpload: null,
+    busy: null, toasts: [], pending: null, mswdUpload: null, darUpload: null,
     projectId: null, projectName: '', raws: [], combine: { mode: 'single' }, locale: DEFAULT_LOCALE,
     base: null, inferred: [], findings: [], quality: null, disabled: [], steps: [], redoSteps: [], table: null,
     engine: null, report: null, pageId: null, selectedVisual: null, selectedElement: null, slicers: [], selection: null, interaction: 'filter',
@@ -248,6 +253,10 @@ export const useStore = create<State>((set, get) => {
     importFiles: async (files) => {
       const found: RawTable[] = [];
       let grid: RawCell[][] | undefined;
+      // Finished MSW statistical report workbooks open the statistical reports, each file read once and kept apart.
+      const dar = await import('../core/dar');
+      const reports: DarItem[] = [];
+      const perFile: { file: File; tables: RawTable[] }[] = [];
       for (const f of files) {
         try {
           set({ busy: { message: `Reading ${f.name}` } });
@@ -259,12 +268,25 @@ export const useStore = create<State>((set, get) => {
             get().openRecord({ id: newId('r'), name: p.report.title, updatedAt: Date.now(), rowCount: 0, columnCount: 0, raws: p.raws, combine: p.combine ?? { mode: 'single' }, locale: p.locale ?? DEFAULT_LOCALE, steps: p.steps ?? [], disabledFindings: p.disabledFindings ?? [], report: p.report });
             return;
           }
-          const read = await readFileWithGrids(f, (message, fraction) => set({ busy: { message, fraction } }), (name) => /^\s*MSWD PERFORMANCE\s*$/i.test(name));
+          const read = await readFileWithGrids(f, (message, fraction) => set({ busy: { message, fraction } }), (name) => /^\s*MSWD PERFORMANCE\s*$/i.test(name) || dar.isDarSheet(name));
+          if (dar.isDarWorkbook(read.grids)) {
+            reports.push({ key: `${f.name}:${f.size}:${f.lastModified}`, fileName: f.name, periods: dar.readDarWorkbook(f.name, read.grids) });
+            continue;
+          }
           found.push(...read.tables);
-          grid ??= [...read.grids.values()][0];
+          perFile.push({ file: f, tables: read.tables });
+          grid ??= [...read.grids.entries()].find(([name]) => /^\s*MSWD PERFORMANCE\s*$/i.test(name))?.[1];
         } catch (e) {
           get().toast('error', (e as Error).message);
         }
+      }
+      if (reports.length) {
+        // Patient responses dropped together with report workbooks are counted in the same statistical reports.
+        const { isMswdUpload } = await import('../core/mswdSources');
+        const data = found.length && isMswdUpload(found) ? perFile.map(({ file, tables }) => ({ key: `${file.name}:${file.size}:${file.lastModified}`, fileName: file.name, tables })) : [];
+        set({ busy: null, darUpload: [...reports, ...data] });
+        if (found.length && !data.length) get().toast('info', 'Files without Medical Social Worker data were left out of the statistical reports.');
+        return;
       }
       if (!found.length) { set({ busy: null }); return; }
       // MSWD patient responses or an MSWD workbook open the MSWD performance report, with the files already in it.
@@ -300,6 +322,8 @@ export const useStore = create<State>((set, get) => {
     },
     cancelImport: () => set({ pending: null }),
     closeMswd: () => set({ mswdUpload: null }),
+    openDar: (items) => set({ darUpload: items, mswdUpload: null }),
+    closeDar: () => set({ darUpload: null }),
     confirmImport: (tables, combine, name) => {
       startProject(tables, combine, name ? { name } : {});
       get().setRoute('prepare');
