@@ -10,6 +10,7 @@ import { UnlockDialog } from './ui/UnlockDialog';
 const Prepare = lazy(() => import('./ui/Prepare').then((m) => ({ default: m.Prepare })));
 const Report = lazy(() => import('./ui/Report').then((m) => ({ default: m.Report })));
 const MswdDialog = lazy(() => import('./ui/MswdDialog'));
+const DarReports = lazy(() => import('./ui/DarReports'));
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
@@ -34,6 +35,8 @@ export function App() {
   const locked = useStore((s) => Boolean(s.locked));
   const mswdUpload = useStore((s) => s.mswdUpload);
   const closeMswd = useStore((s) => s.closeMswd);
+  const darUpload = useStore((s) => s.darUpload);
+  const closeDar = useStore((s) => s.closeDar);
   const dark = useDarkMode();
 
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
@@ -58,6 +61,7 @@ export function App() {
       </Suspense>
       {pending && <ImportDialog />}
       {mswdUpload && <Suspense fallback={null}><MswdDialog initial={mswdUpload} onClose={closeMswd} /></Suspense>}
+      {darUpload && <Suspense fallback={null}><DarReports initial={darUpload} onClose={closeDar} /></Suspense>}
       {locked && <UnlockDialog />}
       <GuideAssistant />
       <BusyOverlay />
