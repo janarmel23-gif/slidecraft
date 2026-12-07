@@ -22,6 +22,15 @@ if (mayRun()) {
   document.body.textContent = 'For your security, this site cannot be shown inside another page.';
 }
 
+// A part of the app could not be loaded: a newer version was published while this page was open, and the old
+// parts are gone from the site. Reload once to open the new version; a message asks to add the files again.
+addEventListener('vite:preloadError', () => {
+  const last = Number(sessionStorage.getItem('srw-reloaded') ?? 0);
+  if (Date.now() - last < 60_000) return;
+  sessionStorage.setItem('srw-reloaded', String(Date.now()));
+  setTimeout(() => location.reload(), 2500);
+});
+
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   addEventListener('load', () => { void navigator.serviceWorker.register('sw.js').catch(() => undefined); });
 }
