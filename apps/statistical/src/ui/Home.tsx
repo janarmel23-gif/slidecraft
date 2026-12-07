@@ -28,7 +28,6 @@ export function Home() {
   const toast = useStore((s) => s.toast);
   const autoMode = useStore((s) => s.autoMode);
   const setAutoMode = useStore((s) => s.setAutoMode);
-  const openDar = useStore((s) => s.openDar);
   const [drag, setDrag] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [recent, setRecent] = useState<ProjectSummary[]>([]);
@@ -62,13 +61,6 @@ export function Home() {
         </section>
 
         <section className="home-grid">
-          <div className="home-dar">
-            <span>
-              <b><Users size={16} /> MSW Statistical Reports</b>
-              <p>Drop many monthly Excel files at once: report workbooks or the NEW and OLD patient responses. Files of the same month are combined, addresses are matched in every report, blank and N/A entries are not counted, and every Medical Social Worker is compared month by month.</p>
-            </span>
-            <button className="btn primary" onClick={() => openDar([])}>Open statistical reports <ArrowRight size={16} /></button>
-          </div>
           <div
             className={`drop ${drag ? 'over' : ''}`}
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
@@ -79,6 +71,7 @@ export function Home() {
             <h2>Drop your file here</h2>
             <p>Excel, CSV, JSON, PDF, Word, PowerPoint, OpenDocument, or web page reports, up to 200 MB</p>
             <p className="drop-auto">Files with the same headers are combined.</p>
+            <p className="drop-msw"><Users size={14} /> <span><b>MSW Statistical Reports:</b> drop many monthly files at once, the NEW and OLD patient responses or finished report workbooks. They open as MSW reports: files of the same month are combined, addresses are matched, blank and N/A entries are not counted, and each Medical Social Worker is compared month by month.</span></p>
             <button className="btn primary lg" data-guide="upload" onClick={() => input.current?.click()}>Choose a file</button>
             <input ref={input} type="file" accept={ACCEPT} multiple hidden aria-label="Choose data files" onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
             <div className="auto-mode">

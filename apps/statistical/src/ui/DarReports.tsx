@@ -5,6 +5,7 @@ import { combinePeriods, computeDar, errorTotal, hotspots, isDarSheet, isDarWork
 import { chooseSources, stackSources, type SourceTable } from '../core/mswdSources';
 import { caseloadMonth, compareMonths, DEFAULT_PERFORMANCE, ratio, type Level, type PerformanceOptions, type Verdict, type WorkerTrend } from '../core/mswPerformance';
 import { ACCEPT, readFileWithGrids } from '../ingest';
+import { useStore } from '../state/store';
 import { rankedBarsOption } from './analystChart';
 import { Modal } from './common';
 import { EChart } from './EChart';
@@ -97,6 +98,7 @@ export default function DarReports({ onClose, initial }: { onClose: () => void; 
   const [done, setDone] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const [opts, setOpts] = useState<PerformanceOptions>(DEFAULT_PERFORMANCE);
+  const openMswd = useStore((s) => s.openMswd);
   const input = useRef<HTMLInputElement>(null);
   const status = useRef<HTMLDivElement>(null);
   useEffect(() => { if (busy || error || done) status.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [busy, error, done]);
@@ -163,10 +165,11 @@ export default function DarReports({ onClose, initial }: { onClose: () => void; 
 
   return (
     <Modal wide title="MSW Statistical Reports" onClose={onClose} footer={current ? <>
+      {items.some((it) => it.tables) && <button className="btn" disabled={Boolean(busy)} onClick={() => openMswd(items.flatMap((it) => it.tables ?? []))} title="The MSWD PERFORMANCE workbook with DASHBOARD, DATA CHECKS, WORKER REPORT and MASTER DATA sheets">MSWD performance workbook</button>}
       <button className="btn primary" disabled={Boolean(busy)} onClick={() => void download()}><FileSpreadsheet size={15} /> Download Excel report ({current.label})</button>
     </> : undefined}>
       <div className={`combine-drop ${drag ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); void addFiles(e.dataTransfer.files); }}>
-        <p>Drop several Excel files at once: finished statistical report workbooks, or the NEW and OLD patient responses. Files of the same month are combined into one month, reports are made automatically, and each Medical Social Worker is compared month by month. Blank and N/A entries are not counted.</p>
+        <p>Drop several Excel files at once: finished statistical report workbooks, or the NEW and OLD patient responses. Files of the same month are combined into one month, reports are made automatically, and each Medical Social Worker is compared month by month. Blank and N/A entries are not counted. Addresses are checked against the official list of Philippine places (PSGC): typing slips are corrected, and a place that matches none is not counted.</p>
         <button className="btn sm" disabled={Boolean(busy)} onClick={() => input.current?.click()}><Plus size={14} /> Add Excel files</button>
         <input ref={input} type="file" multiple hidden accept={ACCEPT} aria-label="Choose report or patient data files" onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
       </div>

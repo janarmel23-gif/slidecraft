@@ -8,7 +8,7 @@ import {
 import { analyzeMswd } from '../core/mswdAnalyst';
 import { chooseSources, stackSources, type SourceTable } from '../core/mswdSources';
 import type { RawCell, RawTable } from '../core/types';
-import { ACCEPT, MAX_FILE_BYTES, readFile } from '../ingest';
+import { ACCEPT, MAX_FILE_BYTES, readFile, UPDATED_MESSAGE } from '../ingest';
 import { useStore } from '../state/store';
 import { KeyTiles } from './AnalystPanel';
 import { forecastOption, rankedBarsOption, stackedShareOption } from './analystChart';
@@ -36,7 +36,7 @@ async function readOne(f: File, onProgress: (m: string) => void): Promise<Pick<I
   if (f.size > MAX_FILE_BYTES) throw new Error(`${f.name} is larger than the 200 MB limit.`);
   onProgress(`Reading ${f.name}`);
   await tick();
-  const { readWorkbookWithGrids } = await import('../ingest/readers');
+  const { readWorkbookWithGrids } = await import('../ingest/readers').catch(() => { throw new Error(UPDATED_MESSAGE); });
   try {
     const { tables, grids } = readWorkbookWithGrids(await f.arrayBuffer(), f.name, (name) => /^\s*MSWD PERFORMANCE\s*$/i.test(name));
     if (!tables.length) throw new Error(`No table of data was found in ${f.name}.`);
