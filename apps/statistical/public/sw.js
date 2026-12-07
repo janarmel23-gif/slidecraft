@@ -11,8 +11,9 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
   event.respondWith(
     fetch(event.request).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)); }
-      return res;
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)); return res; }
+      // A part of an older version that was removed from the site: a page opened before the update still needs it.
+      return url.pathname.includes('/assets/') ? caches.match(event.request).then((hit) => hit ?? res) : res;
     }).catch(() => caches.match(event.request).then((hit) => hit ?? caches.match('./'))),
   );
 });
